@@ -26,10 +26,11 @@ export interface GeoPoint {
   isEqual(other: GeoPoint): boolean;
 }
 
-// Doc reference by id and path, no isEqual since web SDK uses refEqual()
+// Both SDK refs have withConverter, and it keeps a map with id and path fields from matching
 export interface DocumentReference {
   readonly id: string;
   readonly path: string;
+  withConverter(converter: null): unknown;
 }
 
 export interface VectorValue {

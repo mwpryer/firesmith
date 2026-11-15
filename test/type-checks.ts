@@ -253,6 +253,32 @@ function schemaTypes(): void {
     void vec;
   }
   void readAsset;
+  // Both SDK refs are neutral DocumentReferences, a plain map is not
+  const adminOwner: DocumentReference = adminDocRef(
+    db.collection(assets).doc("a"),
+  );
+  const webOwner: DocumentReference = webDocRef(db.collection(assets).doc("a"));
+  void adminOwner;
+  void webOwner;
+  // @ts-expect-error a map with id and path is not a reference
+  const fakeOwner: DocumentReference = { id: "a", path: "assets/a" };
+  void fakeOwner;
+  // A map with id and path fields is still a map, nested paths and sentinels work
+  const files = db.collection(
+    collection(
+      "files",
+      z.object({
+        file: z.object({ id: z.string(), path: z.string(), size: z.number() }),
+      }),
+    ),
+  );
+  void files.where("file.size", "==", 1);
+  void files.sum("file.size");
+  void files.update("f", { "file.size": increment(1) });
+  void files.set("f", { file: { id: "a", path: "b", size: increment(1) } });
+  // A reference field stays atomic
+  // @ts-expect-error no path into a reference
+  void db.collection(assets).where("owner.id", "==", "a");
   // Raw paths are checked against the schema, nested maps included
   void collection("events", z.object({ stats: z.object({ ts: z.date() }) }), {
     raw: ["stats.ts"],
