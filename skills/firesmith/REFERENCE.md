@@ -66,13 +66,13 @@ Every write also exists on a document handle: `db.collection(posts).doc("hello")
 
 Import from `firesmith`, never an SDK `FieldValue`. Each is constrained at compile time to the field types it fits:
 
-| Sentinel            | Valid on                               |
-| ------------------- | -------------------------------------- |
-| `increment(n)`      | `number` fields                        |
-| `serverTimestamp()` | `Date` or `Timestamp` fields           |
-| `arrayUnion(...v)`  | matching array fields                  |
-| `arrayRemove(...v)` | matching array fields                  |
-| `deleteField()`     | optional fields, update or merge `set` |
+| Sentinel            | Valid on                                                  |
+| ------------------- | --------------------------------------------------------- |
+| `increment(n)`      | `number` fields                                           |
+| `serverTimestamp()` | `Date` or `Timestamp` fields                              |
+| `arrayUnion(...v)`  | matching array fields                                     |
+| `arrayRemove(...v)` | matching array fields                                     |
+| `deleteField()`     | optional fields and record entries, update or merge `set` |
 
 Full `set` / `add` accept sentinels per field but not `deleteField` because a full write cannot delete a field. Firestore rejects a sentinel inside an array. `firesmith` forwards that as the SDK's own error.
 
@@ -317,7 +317,7 @@ Firestore runs no converter for `updateDoc` / `ref.update(...)`, so a raw update
 - No runtime validation, ever. Drifted documents come back typed as valid; validate on read yourself where it matters.
 - Schemas must describe a Firestore-storable object (no directly nested arrays); `firesmith` does not police this, the SDK errors at write time.
 - Transaction and batch writes take no `await`; a forgotten one still enqueues, deliberately.
-- `deleteField()` compiles only on optional fields and only in `update` (and merge `set` field values).
+- `deleteField()` compiles only on optional fields and record entries, and only in `update` (and merge `set` field values).
 - `average()` is `null` over an empty match; `sum()` is `0`.
 - Cursor values are typed against the `orderBy` chain; pass a document to the `*Doc` cursors, never to `startAfter`.
 - Admin-only SDK features (`create`, `getAll`, `BulkWriter`, preconditions, query reads in a transaction) are off the neutral surface; reach them via `.ref`.

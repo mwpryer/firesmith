@@ -388,7 +388,7 @@ Writes are coerced. `set`, `add`, `update` and merge `set` coerce `Date` to `Tim
 
 `firesmith` provides its own sentinels (`serverTimestamp`, `increment`, `arrayUnion`, `arrayRemove`, `deleteField`) because a neutral schema can't reference the admin or web `FieldValue` class. Each driver translates them to its own SDK at write time.
 
-In `update` and merge `set`, each sentinel is constrained to the field types it fits. `increment` works only on a number field, `arrayUnion` / `arrayRemove` only on a matching array, `serverTimestamp` only on a `Date` or `Timestamp` field, and `deleteField` only on an optional field. A mismatch is a compile error.
+In `update` and merge `set`, each sentinel is constrained to the field types it fits. `increment` works only on a number field, `arrayUnion` / `arrayRemove` only on a matching array, `serverTimestamp` only on a `Date` or `Timestamp` field, and `deleteField` only on an optional field or a record entry. A mismatch is a compile error.
 
 ```ts
 // ok
@@ -399,7 +399,7 @@ await db.collection(posts).update("hello-world", { title: increment(1) });
 
 ### Nested updates
 
-`update` also takes dotted-path keys reaching into nested maps, typed end to end against the schema. The value is typed to that path and sentinels stay constrained, so `increment` works on a nested number path and `deleteField` only on an optional one. A whole-map write still replaces the map; a dotted path touches one field and leaves its siblings intact.
+`update` also takes dotted-path keys reaching into nested maps, typed end to end against the schema. The value is typed to that path and sentinels stay constrained, so `increment` works on a nested number path and `deleteField` only on an optional one or a record entry. A whole-map write still replaces the map; a dotted path touches one field and leaves its siblings intact.
 
 ```ts
 // ok, siblings kept

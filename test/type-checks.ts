@@ -112,6 +112,17 @@ function updateTypes(): void {
   void p.update("p1", { "name.first": "X" });
   // @ts-expect-error deleteField is not valid on a required path
   void p.update("p1", { "address.city": deleteField() });
+  // A record entry may be absent, so deleteField clears one
+  const rooms = db.collection(
+    collection(
+      "rooms",
+      z.object({ members: z.record(z.string(), z.number()) }),
+    ),
+  );
+  void rooms.update("r1", { "members.alice": deleteField() });
+  void rooms.set("r1", { members: { alice: deleteField() } }, { merge: true });
+  // @ts-expect-error a whole-map update replaces the record, it cannot nest a deletion
+  void rooms.update("r1", { members: { alice: deleteField() } });
 }
 
 function writeTypes(): void {

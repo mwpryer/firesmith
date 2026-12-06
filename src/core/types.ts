@@ -70,6 +70,13 @@ export type SentinelFor<V> =
   // serverTimestamp() writes a Timestamp, so allow on Date/Timestamp fields
   | (V extends Date | Timestamp ? ServerTimestampSentinel : never);
 
+// Record entry is never required, so deleteField() clears a path ending in one
+type RecordEntryDelete<P> = P extends `${string}.${infer Rest}`
+  ? RecordEntryDelete<Rest>
+  : string extends P
+    ? DeleteFieldSentinel
+    : never;
+
 // Map values nest sentinels, clear a field with deleteField() not undefined
 export type UpdateValue<V> =
   | Exclude<WithFieldValue<V>, undefined>
@@ -83,12 +90,13 @@ export type UpdateData<T> = T extends FieldPathLeaf
       [K in keyof T]?:
         | Exclude<UpdateData<T[K]>, undefined>
         | SentinelFor<NonNullable<T[K]>>
-        | (undefined extends T[K] ? DeleteFieldSentinel : never);
+        | (undefined extends T[K] ? DeleteFieldSentinel : never)
+        | RecordEntryDelete<K>;
     };
 
 // update() write shape, keyed by the field paths where() takes
 export type UpdatePaths<T> = {
-  [P in FieldPath<T>]?: UpdateValue<ValueAtPath<T, P>>;
+  [P in FieldPath<T>]?: UpdateValue<ValueAtPath<T, P>> | RecordEntryDelete<P>;
 };
 
 // Merge set options, two exclusive modes mirroring Firestore SetOptions
