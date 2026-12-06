@@ -236,6 +236,8 @@ function writeTypes(): void {
   void collection("bad", variants);
   // path is an ordinary data field
   void collection("ok", z.object({ path: z.string() }));
+  // @ts-expect-error a root index signature would admit id and meta
+  void collection("bad", z.record(z.string(), z.number()));
   // @ts-expect-error id is excluded from writes
   void u.set("john", { ...sampleUser(), id: "john" });
   // @ts-expect-error meta is excluded from writes

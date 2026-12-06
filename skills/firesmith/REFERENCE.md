@@ -313,7 +313,7 @@ Firestore runs no converter for `updateDoc` / `ref.update(...)`, so a raw update
 
 ## Gotchas
 
-- Never declare `id` or `meta` in a schema; `collection()` rejects both at compile time.
+- Never declare `id` or `meta` in a schema; `collection()` rejects both at compile time. It also rejects a root schema with an index signature (`z.looseObject`, `z.record`), so put dynamic keys under a field.
 - No runtime validation, ever. Drifted documents come back typed as valid; validate on read yourself where it matters.
 - Schemas must describe a Firestore-storable object (no directly nested arrays); `firesmith` does not police this, the SDK errors at write time.
 - Transaction and batch writes take no `await`; a forgotten one still enqueues, deliberately.
