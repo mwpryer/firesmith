@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
-import { makeConverter, readSnapshot, toNativeData } from "@/core/coerce";
+import { readSnapshot, toNativeData } from "@/core/coerce";
 import type {
   BatchDriver,
   Driver,
@@ -153,10 +153,7 @@ export class CollectionHandle<S extends StandardSchemaV1> {
 
   // Raw ref with the coercing converter attached
   get ref(): unknown {
-    return this.#driver.collectionRef(
-      this.#segments,
-      makeConverter(this.#def, this.#driver.native),
-    );
+    return this.#driver.collectionRef(this.#segments, this.#def);
   }
 }
 
@@ -319,10 +316,7 @@ export class DocumentHandle<S extends StandardSchemaV1> {
 
   // Raw ref with the coercing converter attached
   get ref(): unknown {
-    return this.#driver.docRef(
-      this.#segments,
-      makeConverter(this.#def, this.#driver.native),
-    );
+    return this.#driver.docRef(this.#segments, this.#def);
   }
 }
 

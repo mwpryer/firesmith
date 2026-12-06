@@ -46,7 +46,7 @@ import {
   type SnapshotOptions,
 } from "firebase/firestore";
 
-import { toNative } from "@/core/coerce";
+import { readSnapshot, toNative, toNativeData } from "@/core/coerce";
 import type {
   BatchDriver,
   Constraint,
@@ -57,7 +57,6 @@ import type {
   NativeAdapter,
   QueryObserver,
   QuerySource,
-  RawConverter,
   RawSnapshot,
   TransactionOptions,
   TxDriver,
@@ -73,6 +72,7 @@ import {
   type Sentinel,
   ServerTimestampSentinel,
 } from "@/core/firestore";
+import type { CollectionDef } from "@/core/types";
 
 // Pending serverTimestamp() reads null, estimate from clock for the Date type
 const SNAPSHOT_OPTIONS: SnapshotOptions = { serverTimestamps: "estimate" };
@@ -81,6 +81,10 @@ const SNAPSHOT_OPTIONS: SnapshotOptions = { serverTimestamps: "estimate" };
 export class WebDriver implements Driver {
   readonly native: NativeAdapter;
   readonly #fs: Firestore;
+  readonly #converters = new WeakMap<
+    CollectionDef,
+    FirestoreDataConverter<DocumentData, WebDocumentData>
+  >();
 
   constructor(firestore: Firestore) {
     this.#fs = firestore;
@@ -125,6 +129,32 @@ export class WebDriver implements Driver {
     }
 
     return {};
+  }
+
+  // SDK compares refs by converter identity, so each def keeps one
+  #converter(
+    def: CollectionDef,
+  ): FirestoreDataConverter<DocumentData, WebDocumentData> {
+    let converter = this.#converters.get(def);
+    if (!converter) {
+      converter = {
+        toFirestore: (model) => toNativeData(model, this.native),
+        fromFirestore: (
+          snapshot: QueryDocumentSnapshot<WebDocumentData>,
+          options: SnapshotOptions,
+        ) =>
+          readSnapshot(def, {
+            id: snapshot.id,
+            path: snapshot.ref.path,
+            data: snapshot.data(
+              options.serverTimestamps ? options : SNAPSHOT_OPTIONS,
+            ),
+          }),
+      };
+      this.#converters.set(def, converter);
+    }
+
+    return converter;
   }
 
   #doc(segments: readonly string[]): DocumentReference {
@@ -330,22 +360,20 @@ export class WebDriver implements Driver {
     };
   }
 
-  docRef(segments: readonly string[], converter: RawConverter): unknown {
-    return this.#doc(segments).withConverter(adaptConverter(converter));
+  docRef(segments: readonly string[], def: CollectionDef): unknown {
+    return this.#doc(segments).withConverter(this.#converter(def));
   }
 
-  collectionRef(segments: readonly string[], converter: RawConverter): unknown {
-    return this.#collection(segments).withConverter(adaptConverter(converter));
+  collectionRef(segments: readonly string[], def: CollectionDef): unknown {
+    return this.#collection(segments).withConverter(this.#converter(def));
   }
 
   queryRef(
     source: QuerySource,
     constraints: readonly Constraint[],
-    converter: RawConverter,
+    def: CollectionDef,
   ): unknown {
-    return this.#query(source, constraints).withConverter(
-      adaptConverter(converter),
-    );
+    return this.#query(source, constraints).withConverter(this.#converter(def));
   }
 }
 
@@ -364,23 +392,4 @@ function rawSnapshot(snapshot: DocumentSnapshot): RawSnapshot | null {
         path: snapshot.ref.path,
         data,
       };
-}
-
-function adaptConverter(
-  converter: RawConverter,
-): FirestoreDataConverter<DocumentData, WebDocumentData> {
-  return {
-    toFirestore: (model) => converter.toNative(model),
-    fromFirestore: (
-      snapshot: QueryDocumentSnapshot<WebDocumentData>,
-      options: SnapshotOptions,
-    ) =>
-      converter.fromNative({
-        id: snapshot.id,
-        path: snapshot.ref.path,
-        data: snapshot.data(
-          options.serverTimestamps ? options : SNAPSHOT_OPTIONS,
-        ),
-      }),
-  };
 }

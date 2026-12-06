@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
-import { makeConverter, readSnapshot } from "@/core/coerce";
+import { readSnapshot } from "@/core/coerce";
 import type {
   Constraint,
   Driver,
@@ -287,7 +287,7 @@ export class QueryBuilder<
     return this.#ctx.driver.queryRef(
       this.#ctx.source,
       this.#constraints,
-      makeConverter(this.#ctx.def, this.#ctx.driver.native),
+      this.#ctx.def,
     );
   }
 }

@@ -13,7 +13,7 @@ import {
   Timestamp as AdminTimestamp,
 } from "firebase-admin/firestore";
 
-import { toNative } from "@/core/coerce";
+import { readSnapshot, toNative, toNativeData } from "@/core/coerce";
 import type {
   BatchDriver,
   Constraint,
@@ -24,7 +24,6 @@ import type {
   NativeAdapter,
   QueryObserver,
   QuerySource,
-  RawConverter,
   RawSnapshot,
   TransactionOptions,
   TxDriver,
@@ -40,11 +39,16 @@ import {
   type Sentinel,
   ServerTimestampSentinel,
 } from "@/core/firestore";
+import type { CollectionDef } from "@/core/types";
 
 // Driver for the firebase-admin OO method-based SDK
 export class AdminDriver implements Driver {
   readonly native: NativeAdapter;
   readonly #fs: Firestore;
+  readonly #converters = new WeakMap<
+    CollectionDef,
+    FirestoreDataConverter<DocumentData>
+  >();
 
   constructor(firestore: Firestore) {
     this.#fs = firestore;
@@ -90,6 +94,25 @@ export class AdminDriver implements Driver {
     }
 
     return {};
+  }
+
+  // SDK compares refs by converter identity, so each def keeps one
+  #converter(def: CollectionDef): FirestoreDataConverter<DocumentData> {
+    let converter = this.#converters.get(def);
+    if (!converter) {
+      converter = {
+        toFirestore: (model) => toNativeData(model, this.native),
+        fromFirestore: (snapshot: QueryDocumentSnapshot) =>
+          readSnapshot(def, {
+            id: snapshot.id,
+            path: snapshot.ref.path,
+            data: snapshot.data(),
+          }),
+      };
+      this.#converters.set(def, converter);
+    }
+
+    return converter;
   }
 
   #doc(segments: readonly string[]): DocumentReference {
@@ -291,22 +314,20 @@ export class AdminDriver implements Driver {
     };
   }
 
-  docRef(segments: readonly string[], converter: RawConverter): unknown {
-    return this.#doc(segments).withConverter(adaptConverter(converter));
+  docRef(segments: readonly string[], def: CollectionDef): unknown {
+    return this.#doc(segments).withConverter(this.#converter(def));
   }
 
-  collectionRef(segments: readonly string[], converter: RawConverter): unknown {
-    return this.#collection(segments).withConverter(adaptConverter(converter));
+  collectionRef(segments: readonly string[], def: CollectionDef): unknown {
+    return this.#collection(segments).withConverter(this.#converter(def));
   }
 
   queryRef(
     source: QuerySource,
     constraints: readonly Constraint[],
-    converter: RawConverter,
+    def: CollectionDef,
   ): unknown {
-    return this.#query(source, constraints).withConverter(
-      adaptConverter(converter),
-    );
+    return this.#query(source, constraints).withConverter(this.#converter(def));
   }
 }
 
@@ -325,18 +346,4 @@ function rawSnapshot(snapshot: DocumentSnapshot): RawSnapshot | null {
         path: snapshot.ref.path,
         data,
       };
-}
-
-function adaptConverter(
-  converter: RawConverter,
-): FirestoreDataConverter<DocumentData> {
-  return {
-    toFirestore: (model) => converter.toNative(model),
-    fromFirestore: (snapshot: QueryDocumentSnapshot) =>
-      converter.fromNative({
-        id: snapshot.id,
-        path: snapshot.ref.path,
-        data: snapshot.data(),
-      }),
-  };
 }

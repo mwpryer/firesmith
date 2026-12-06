@@ -1,5 +1,5 @@
 import type { DocumentIdRef, Sentinel } from "@/core/firestore";
-import type { WhereFilterOp } from "@/core/types";
+import type { CollectionDef, WhereFilterOp } from "@/core/types";
 
 export type DocumentData = Record<string, unknown>;
 
@@ -53,11 +53,6 @@ export interface NativeAdapter {
   timestampFromDate(date: Date): unknown;
   fieldValue(sentinel: Sentinel): unknown;
   bytesFromUint8Array(bytes: Uint8Array): unknown;
-}
-
-export interface RawConverter {
-  toNative(data: DocumentData): DocumentData;
-  fromNative(snapshot: RawSnapshot): DocumentData;
 }
 
 // Transaction writes buffer until commit, so only get awaits
@@ -137,11 +132,11 @@ export interface Driver {
 
   batch(): BatchDriver;
 
-  docRef(segments: readonly string[], converter: RawConverter): unknown;
-  collectionRef(segments: readonly string[], converter: RawConverter): unknown;
+  docRef(segments: readonly string[], def: CollectionDef): unknown;
+  collectionRef(segments: readonly string[], def: CollectionDef): unknown;
   queryRef(
     source: QuerySource,
     constraints: readonly Constraint[],
-    converter: RawConverter,
+    def: CollectionDef,
   ): unknown;
 }

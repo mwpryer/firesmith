@@ -1,11 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
-import type {
-  DocumentData,
-  NativeAdapter,
-  RawConverter,
-  RawSnapshot,
-} from "@/core/driver";
+import type { DocumentData, NativeAdapter, RawSnapshot } from "@/core/driver";
 import { isSentinel, isTimestampLike } from "@/core/firestore";
 import type { CollectionDef, Doc } from "@/core/types";
 
@@ -150,15 +145,4 @@ export function readSnapshot<S extends StandardSchemaV1>(
     id: snapshot.id,
     meta: { path: snapshot.path },
   } as Doc<S>;
-}
-
-// Converter for .ref, coerces both ways so the SDK round-trips timestamps
-export function makeConverter<S extends StandardSchemaV1>(
-  def: CollectionDef<S>,
-  native: NativeAdapter,
-): RawConverter {
-  return {
-    toNative: (data) => toNativeData(data, native),
-    fromNative: (snapshot) => readSnapshot(def, snapshot),
-  };
 }

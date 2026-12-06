@@ -3,6 +3,8 @@ import {
   getDoc as webGetDoc,
   getDocs,
   onSnapshot,
+  queryEqual,
+  refEqual,
   setDoc as webSetDoc,
   updateDoc,
 } from "firebase/firestore";
@@ -69,6 +71,16 @@ describe("admin", () => {
       expect((await query.get()).map((post) => post.likes)).toEqual([2, 1]);
     });
 
+    it("hands out equal refs for the same document and the same query", () => {
+      const col = adminKit.db.collection(users);
+      const adults = col.where("age", ">=", 18);
+
+      expect(
+        adminDocRef(col.doc("john")).isEqual(adminDocRef(col.doc("john"))),
+      ).toBe(true);
+      expect(adminQueryRef(adults).isEqual(adminQueryRef(adults))).toBe(true);
+    });
+
     it("reads a query inside a transaction through the raw transaction", async () => {
       const col = adminKit.db.collection(posts);
       await col.set("p1", {
@@ -132,6 +144,16 @@ describe("web", () => {
       await updateDoc(first.ref, { likes: 2 });
 
       expect((await query.get()).map((post) => post.likes)).toEqual([2, 1]);
+    });
+
+    it("hands out equal refs for the same document and the same query", () => {
+      const col = webKit.db.collection(users);
+      const adults = col.where("age", ">=", 18);
+
+      expect(
+        refEqual(webDocRef(col.doc("john")), webDocRef(col.doc("john"))),
+      ).toBe(true);
+      expect(queryEqual(webQueryRef(adults), webQueryRef(adults))).toBe(true);
     });
 
     it("reads a document inside a transaction through the raw transaction", async () => {
