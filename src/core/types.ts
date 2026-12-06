@@ -86,33 +86,10 @@ export type UpdateData<T> = T extends FieldPathLeaf
         | (undefined extends T[K] ? DeleteFieldSentinel : never);
     };
 
-// Merge union of objects into one intersection
-type UnionToIntersection<U> = (
-  U extends unknown ? (k: U) => void : never
-) extends (k: infer I) => void
-  ? I
-  : never;
-
-// Prefix key with parent segment, re-apply ? since remapping drops modifier
-type PrefixPaths<P extends string, T> = {
-  [K in keyof T & string as `${P}.${K}`]?: T[K];
-};
-
-// Dotted nested-map paths, sentinel-aware like UpdateValue, non-maps give {}
-type NestedUpdatePaths<T> = UnionToIntersection<
-  {
-    [K in keyof T & string]: NonNullable<T[K]> extends FieldPathLeaf
-      ? {}
-      : NonNullable<T[K]> extends object
-        ? PrefixPaths<K, UpdatePaths<NonNullable<T[K]>>>
-        : {};
-  }[keyof T & string]
->;
-
-// update() write shape, immediate fields plus dotted-path keys, paths only here
+// update() write shape, keyed by the field paths where() takes
 export type UpdatePaths<T> = {
-  [K in keyof T]?: UpdateValue<T[K]>;
-} & NestedUpdatePaths<T>;
+  [P in FieldPath<T>]?: UpdateValue<ValueAtPath<T, P>>;
+};
 
 // Merge set options, two exclusive modes mirroring Firestore SetOptions
 export type MergeOptions<T> =
@@ -138,7 +115,7 @@ export type ArrayElement<T> = T extends ReadonlyArray<infer E> ? E : never;
 // Leaves where field path stops, arrays and neutral values query as a whole
 type FieldPathLeaf = Primitive | NeutralValue | ReadonlyArray<unknown>;
 
-// Dotted paths into nested maps so where() targets a field by value type
+// Dotted paths into nested maps, typed per field for where() and update()
 export type FieldPath<T> = T extends object
   ? {
       [K in keyof T & string]:

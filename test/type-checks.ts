@@ -355,7 +355,13 @@ function unionTypes(): void {
     z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("a"), label: z.string(), n: z.number() }),
       z.object({ kind: z.literal("b"), title: z.string(), m: z.number() }),
-      z.object({ kind: z.literal("c"), m: z.string(), empty: z.null() }),
+      z.object({
+        kind: z.literal("c"),
+        m: z.string(),
+        empty: z.null(),
+        box: z.object({ w: z.string() }),
+      }),
+      z.object({ kind: z.literal("d"), box: z.object({ w: z.number() }) }),
     ]),
   );
   const s = db.collection(shapes);
@@ -368,6 +374,28 @@ function unionTypes(): void {
   void s.sum("m");
   // @ts-expect-error average requires a numeric field, not a null-only one
   void s.average("empty");
+  // update reaches into a map only some members declare, typed by those members
+  void s.update("s1", { "box.w": 2 });
+  void s.update("s1", { "box.w": "wide" });
+  // @ts-expect-error value type must match a member declaring the path
+  void s.update("s1", { "box.w": true });
+  // @ts-expect-error a mixed update still types each path
+  void s.update("s1", { label: "x", "box.w": true });
+  // A union-typed field takes the same paths, typed by the members declaring them
+  const orders = db.collection(
+    collection(
+      "orders",
+      z.object({
+        payment: z.union([
+          z.object({ last4: z.string() }),
+          z.object({ iban: z.string() }),
+        ]),
+      }),
+    ),
+  );
+  void orders.update("o1", { "payment.last4": "4242" });
+  // @ts-expect-error value type must match the member declaring the path
+  void orders.update("o1", { "payment.last4": 4242 });
 }
 
 // Typed refs carry the write shape so SDK writes need no id or meta
