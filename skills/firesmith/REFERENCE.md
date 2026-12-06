@@ -64,7 +64,7 @@ Every write also exists on a document handle: `db.collection(posts).doc("hello")
 
 ## Sentinels
 
-Import from `firesmith`, never an SDK `FieldValue`. Each is constrained at compile time to the field types it fits:
+Import from `firesmith`, never an SDK `FieldValue`: a schema shared by both SDKs can name neither one's class, so each driver translates the sentinel at write time. Each is constrained at compile time to the field types it fits:
 
 | Sentinel            | Valid on                                                  |
 | ------------------- | --------------------------------------------------------- |
@@ -135,7 +135,7 @@ Chained `where` is AND-only; there is no `or()`. For a disjunction drop to the S
 
 ### Query by document id
 
-The id is not a schema field; target it with `documentId()`:
+The id is not a schema field; target it with `documentId()`. Id values are plain strings:
 
 ```ts
 import { documentId } from "firesmith";
@@ -221,7 +221,7 @@ For reads `firesmith` doesn't wrap, such as an admin query, see the escape hatch
 
 ## Batched writes
 
-Blind atomic writes without transaction retry/contention cost (and they work offline on web). Write-only: no `get`, no `add`.
+Blind atomic writes without transaction retry/contention cost (and they work offline on web). Write-only: no `get` (a batch never reads) and no `add` (nothing returns an id before commit). Writes are coerced and typed as on a normal handle.
 
 ```ts
 const batch = db.batch();
