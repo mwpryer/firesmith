@@ -13,6 +13,7 @@ import {
   serverTimestamp,
 } from "@/index";
 import type {
+  CollectionDef,
   Doc,
   DocumentReference,
   GeoPoint,
@@ -285,6 +286,9 @@ function schemaTypes(): void {
   });
   // @ts-expect-error raw path must name a schema field
   void collection("events", z.object({ at: z.date() }), { raw: ["ta"] });
+  // Every def is a CollectionDef, so defs can be listed together
+  const defs: CollectionDef[] = [users, posts];
+  void defs;
 }
 
 // Writes and array-valued query operators take any readonly array, including what a read produced
