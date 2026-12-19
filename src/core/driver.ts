@@ -6,9 +6,13 @@ export type DocumentData = Record<string, unknown>;
 // Field for where()/orderBy(), dotted path or document id reference
 export type FieldRef = string | DocumentIdRef;
 
+export type Filter =
+  | { type: "where"; field: FieldRef; op: WhereFilterOp; value: unknown }
+  | { type: "or" | "and"; filters: readonly Filter[] };
+
 // Neutral query AST each driver translates to its SDK
 export type Constraint =
-  | { type: "where"; field: FieldRef; op: WhereFilterOp; value: unknown }
+  | { type: "filter"; filter: Filter }
   | { type: "orderBy"; field: FieldRef; direction: "asc" | "desc" }
   | { type: "limit"; limit: number }
   | { type: "startAt"; values: readonly unknown[] }

@@ -16,6 +16,7 @@ import type {
   CollectionDef,
   Doc,
   DocumentReference,
+  Filter,
   GeoPoint,
   MergeOptions,
   VectorValue,
@@ -371,6 +372,36 @@ function cursorTypes(): void {
   void db.collectionGroup(users).endBefore("users/john");
 }
 
+// or() and and() filters are typed like where()
+function compositeFilterTypes(): void {
+  const u = db.collection(users);
+  void u
+    .orderBy("age")
+    .where(({ or, and, where }) =>
+      or(
+        and(where("age", ">", 20), where("name", "==", "B")),
+        where("tags", "array-contains", "a"),
+        where("tags", "array-contains", "b"),
+        where(documentId(), "in", ["c"]),
+      ),
+    )
+    .where("age", "<", 50)
+    .startAfter(20);
+  void u.where(({ or, where }) =>
+    // @ts-expect-error liks is not a field
+    or(where("liks", ">=", 1), where("name", "==", "A")),
+  );
+  void u.where(({ or, where }) =>
+    // @ts-expect-error age is a number
+    or(where("age", ">=", "old"), where("name", "==", "A")),
+  );
+  void u.where(({ or, where }) => {
+    const filters: Array<Filter> = [where("age", ">=", 18)];
+
+    return or(...filters);
+  });
+}
+
 // A union schema queries any member's field, typed by the members declaring it
 function unionTypes(): void {
   const shapes = collection(
@@ -445,5 +476,6 @@ void writeTypes;
 void schemaTypes;
 void readonlyArrayTypes;
 void cursorTypes;
+void compositeFilterTypes;
 void unionTypes;
 void refTypes;

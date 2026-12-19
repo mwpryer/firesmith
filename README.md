@@ -112,18 +112,20 @@ Everything else is the SDK's. `firesmith` takes the Firestore instance you alrea
 
 ### Escape hatch
 
-Collection, document and query handles expose `.ref`, the SDK's own ref with the same conversions attached. Use it for anything `firesmith` does not wrap, such as `or()` filters, `docChanges()` or vector search. `docRef`, `collectionRef` and `queryRef` return it typed to your schema.
+Collection, document and query handles expose `.ref`, the SDK's own ref with the same conversions attached. Use it for anything `firesmith` does not wrap, such as `docChanges()` or vector search. `docRef`, `collectionRef` and `queryRef` return it typed to your schema.
 
 ```ts
-import { getDocs, or, query, where } from "firebase/firestore";
-import { collectionRef } from "firesmith/web";
+import { onSnapshot } from "firebase/firestore";
+import { queryRef } from "firesmith/web";
 
-const ref = collectionRef(db.collection(posts));
-const snap = await getDocs(
-  query(ref, or(where("likes", ">=", 100), where("title", "==", "Hello"))),
-);
-// Still converted, createdAt is a Date
-const found = snap.docs.map((doc) => doc.data());
+const ref = queryRef(db.collection(posts).where("likes", ">=", 100));
+onSnapshot(ref, (snap) => {
+  // Still converted, createdAt is a Date
+  const added = snap
+    .docChanges()
+    .filter((change) => change.type === "added")
+    .map((change) => change.doc.data());
+});
 ```
 
 ## Limits

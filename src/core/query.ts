@@ -1,7 +1,14 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { readSnapshot } from "@/core/coerce";
-import type { Constraint, Driver, QuerySpec, Unsubscribe } from "@/core/driver";
+import type {
+  Constraint,
+  Driver,
+  FieldRef,
+  Filter,
+  QuerySpec,
+  Unsubscribe,
+} from "@/core/driver";
 import type { DocumentIdRef } from "@/core/firestore";
 import type {
   ArrayElement,
@@ -50,6 +57,54 @@ export type WhereOperand<V, Op extends WhereFilterOp> = Op extends
     : Op extends "array-contains-any"
       ? ReadonlyArray<ArrayElement<V>>
       : V;
+
+export interface FilterBuilder<S extends StandardSchemaV1> {
+  where<F extends WhereField<S> | DocumentIdRef, Op extends WhereOp<F>>(
+    field: F,
+    op: Op,
+    value: WhereOperand<OrderValue<S, F>, Op>,
+  ): Filter;
+  or(...filters: ReadonlyArray<Filter>): Filter;
+  and(...filters: ReadonlyArray<Filter>): Filter;
+}
+
+type WhereArgs<S extends StandardSchemaV1> =
+  | [field: FieldRef, op: WhereFilterOp, value: unknown]
+  | [build: (filters: FilterBuilder<S>) => Filter];
+
+const filterBuilder = {
+  where: (field: FieldRef, op: WhereFilterOp, value: unknown): Filter => ({
+    type: "where",
+    field,
+    op,
+    value,
+  }),
+  or: (...filters: ReadonlyArray<Filter>): Filter => ({
+    type: "or",
+    filters,
+  }),
+  and: (...filters: ReadonlyArray<Filter>): Filter => ({
+    type: "and",
+    filters,
+  }),
+};
+
+function buildFilter<S extends StandardSchemaV1>(
+  args: WhereArgs<S>,
+): Constraint {
+  return {
+    type: "filter",
+    filter:
+      args.length === 1
+        ? args[0](filterBuilder)
+        : {
+            type: "where",
+            field: args[0],
+            op: args[1],
+            value: args[2],
+          },
+  };
+}
 
 // SDK takes fewer cursor values than orderBy fields, never none
 type Prefix<T extends readonly unknown[]> = T extends readonly [
@@ -100,20 +155,17 @@ export class Query<
     this.spec = spec;
   }
 
+  where(build: (filters: FilterBuilder<S>) => Filter): Query<S, O>;
   where<F extends WhereField<S> | DocumentIdRef, Op extends WhereOp<F>>(
     field: F,
     op: Op,
     value: WhereOperand<OrderValue<S, F>, Op>,
-  ): Query<S, O> {
-    return new Query<S, O>(
+  ): Query<S, O>;
+  where(...args: WhereArgs<S>): Query<S, O> {
+    return new Query(
       this.driver,
       this.def,
-      appendConstraint(this.spec, {
-        type: "where",
-        field,
-        op,
-        value,
-      }),
+      appendConstraint(this.spec, buildFilter(args)),
     );
   }
 
@@ -215,6 +267,9 @@ export class OrderedQuery<
     });
   }
 
+  override where(
+    build: (filters: FilterBuilder<S>) => Filter,
+  ): OrderedQuery<S, O>;
   override where<
     F extends WhereField<S> | DocumentIdRef,
     Op extends WhereOp<F>,
@@ -222,13 +277,13 @@ export class OrderedQuery<
     field: F,
     op: Op,
     value: WhereOperand<OrderValue<S, F>, Op>,
-  ): OrderedQuery<S, O> {
-    return this.#append({
-      type: "where",
-      field,
-      op,
-      value,
-    });
+  ): OrderedQuery<S, O>;
+  override where(...args: WhereArgs<S>): OrderedQuery<S, O> {
+    return new OrderedQuery(
+      this.driver,
+      this.def,
+      appendConstraint(this.spec, buildFilter(args)),
+    );
   }
 
   override limit(limit: number): OrderedQuery<S, O> {
