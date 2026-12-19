@@ -37,8 +37,10 @@ export class CollectionHandle<S extends StandardSchemaV1> extends Query<S> {
 
   override get(): Promise<Array<Doc<S>>>;
   override get(id: string): Promise<Doc<S> | null>;
-  override get(id?: string): Promise<Array<Doc<S>> | Doc<S> | null> {
-    return id === undefined ? super.get() : this.doc(id).get();
+  override get(
+    ...args: [] | [id: string]
+  ): Promise<Array<Doc<S>> | Doc<S> | null> {
+    return args.length === 0 ? super.get() : this.doc(args[0]).get();
   }
 
   set(id: string, data: WithFieldValue<InferOutput<S>>): Promise<void>;
