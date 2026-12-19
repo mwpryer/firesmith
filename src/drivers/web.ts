@@ -6,7 +6,6 @@ import {
   Bytes as WebBytes,
   collection as webCollection,
   collectionGroup as webCollectionGroup,
-  deleteDoc as webDeleteDoc,
   deleteField as webDeleteField,
   doc as webDoc,
   documentId as webDocumentId,
@@ -23,15 +22,12 @@ import {
   query as webQuery,
   runTransaction as webRunTransaction,
   serverTimestamp as webServerTimestamp,
-  setDoc as webSetDoc,
   startAfter as webStartAfter,
   startAt as webStartAt,
   sum as webSum,
   Timestamp as WebTimestamp,
-  updateDoc as webUpdateDoc,
   where as webWhere,
   writeBatch as webWriteBatch,
-  type CollectionReference,
   type DocumentData as WebDocumentData,
   type DocumentReference,
   type DocumentSnapshot,
@@ -56,11 +52,12 @@ import type {
   FieldRef,
   NativeAdapter,
   QueryObserver,
-  QuerySource,
+  QuerySpec,
   RawSnapshot,
   TransactionOptions,
   TxDriver,
   Unsubscribe,
+  WriteOp,
   WriteOptions,
 } from "@/core/driver";
 import { FiresmithError } from "@/core/errors";
@@ -77,10 +74,17 @@ import type { CollectionDef } from "@/core/types";
 // Pending serverTimestamp() reads null, estimate from clock for the Date type
 const SNAPSHOT_OPTIONS: SnapshotOptions = { serverTimestamps: "estimate" };
 
+// Shared shape of WriteBatch and Transaction, their union is not callable
+interface Writer {
+  set(ref: DocumentReference, data: DocumentData, options: SetOptions): unknown;
+  update(ref: DocumentReference, data: DocumentData): unknown;
+  delete(ref: DocumentReference): unknown;
+}
+
 // Driver for the firebase modular functional web SDK
 export class WebDriver implements Driver {
-  readonly native: NativeAdapter;
   readonly #fs: Firestore;
+  readonly #native: NativeAdapter;
   readonly #converters = new WeakMap<
     CollectionDef,
     FirestoreDataConverter<DocumentData, WebDocumentData>
@@ -88,7 +92,7 @@ export class WebDriver implements Driver {
 
   constructor(firestore: Firestore) {
     this.#fs = firestore;
-    this.native = {
+    this.#native = {
       timestamp: (seconds, nanoseconds) =>
         new WebTimestamp(seconds, nanoseconds),
       timestampFromDate: (date) => WebTimestamp.fromDate(date),
@@ -117,18 +121,7 @@ export class WebDriver implements Driver {
   }
 
   #values(values: readonly unknown[]): unknown[] {
-    return values.map((value) => toNative(value, this.native));
-  }
-
-  #setOptions(options?: WriteOptions): SetOptions {
-    if (options?.mergeFields) {
-      return { mergeFields: [...options.mergeFields] };
-    }
-    if (options?.merge) {
-      return { merge: true };
-    }
-
-    return {};
+    return values.map((value) => toNative(value, this.#native));
   }
 
   // SDK compares refs by converter identity, so each def keeps one
@@ -138,7 +131,7 @@ export class WebDriver implements Driver {
     let converter = this.#converters.get(def);
     if (!converter) {
       converter = {
-        toFirestore: (model) => toNativeData(model, this.native),
+        toFirestore: (model) => toNativeData(model, this.#native),
         fromFirestore: (
           snapshot: QueryDocumentSnapshot<WebDocumentData>,
           options: SnapshotOptions,
@@ -157,19 +150,29 @@ export class WebDriver implements Driver {
     return converter;
   }
 
-  #doc(segments: readonly string[]): DocumentReference {
-    return webDoc(this.#fs, segments.join("/"));
+  #write(writer: Writer, op: WriteOp): void {
+    const ref = webDoc(this.#fs, op.path);
+    switch (op.type) {
+      case "set":
+        writer.set(
+          ref,
+          toNativeData(op.data, this.#native),
+          setOptions(op.options),
+        );
+        return;
+      case "update":
+        writer.update(ref, toNativeData(op.data, this.#native));
+        return;
+      case "delete":
+        writer.delete(ref);
+    }
   }
 
-  #collection(segments: readonly string[]): CollectionReference {
-    return webCollection(this.#fs, segments.join("/"));
-  }
-
-  #query(source: QuerySource, constraints: readonly Constraint[]): Query {
+  #query({ source, constraints }: QuerySpec): Query {
     const base: Query =
-      source.kind === "collection"
-        ? this.#collection(source.segments)
-        : webCollectionGroup(this.#fs, source.collectionId);
+      "collection" in source
+        ? webCollection(this.#fs, source.collection)
+        : webCollectionGroup(this.#fs, source.collectionGroup);
 
     return webQuery(base, ...constraints.map((c) => this.#constraint(c)));
   }
@@ -180,7 +183,7 @@ export class WebDriver implements Driver {
         return webWhere(
           fieldRef(constraint.field),
           constraint.op,
-          toNative(constraint.value, this.native),
+          toNative(constraint.value, this.#native),
         );
       case "orderBy":
         return webOrderBy(fieldRef(constraint.field), constraint.direction);
@@ -197,43 +200,47 @@ export class WebDriver implements Driver {
     }
   }
 
-  async getDoc(segments: readonly string[]): Promise<RawSnapshot | null> {
-    return rawSnapshot(await webGetDoc(this.#doc(segments)));
+  async get(path: string): Promise<RawSnapshot | null> {
+    return rawSnapshot(await webGetDoc(webDoc(this.#fs, path)));
   }
 
-  async setDoc(
-    segments: readonly string[],
-    data: DocumentData,
-    options?: WriteOptions,
-  ): Promise<void> {
-    await webSetDoc(this.#doc(segments), data, this.#setOptions(options));
-  }
-
-  async updateDoc(
-    segments: readonly string[],
-    data: DocumentData,
-  ): Promise<void> {
-    await webUpdateDoc(this.#doc(segments), data);
-  }
-
-  async addDoc(
-    segments: readonly string[],
-    data: DocumentData,
-  ): Promise<string> {
-    const ref = await webAddDoc(this.#collection(segments), data);
+  async add(collectionPath: string, data: unknown): Promise<string> {
+    const ref = await webAddDoc(
+      webCollection(this.#fs, collectionPath),
+      toNativeData(data, this.#native),
+    );
 
     return ref.id;
   }
 
-  async deleteDoc(segments: readonly string[]): Promise<void> {
-    await webDeleteDoc(this.#doc(segments));
+  batch(): BatchDriver {
+    const batch = webWriteBatch(this.#fs);
+
+    return {
+      write: (op) => this.#write(batch, op),
+      commit: () => batch.commit(),
+    };
   }
 
-  async runQuery(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-  ): Promise<RawSnapshot[]> {
-    const snapshot = await getDocs(this.#query(source, constraints));
+  runTransaction<T>(
+    fn: (tx: TxDriver) => Promise<T>,
+    options?: TransactionOptions,
+  ): Promise<T> {
+    return webRunTransaction(
+      this.#fs,
+      (transaction) =>
+        fn({
+          ref: transaction,
+          get: async (path) =>
+            rawSnapshot(await transaction.get(webDoc(this.#fs, path))),
+          write: (op) => this.#write(transaction, op),
+        }),
+      options,
+    );
+  }
+
+  async query(query: QuerySpec): Promise<RawSnapshot[]> {
+    const snapshot = await getDocs(this.#query(query));
 
     return snapshot.docs.map((doc) => ({
       id: doc.id,
@@ -242,59 +249,39 @@ export class WebDriver implements Driver {
     }));
   }
 
-  async count(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-  ): Promise<number> {
-    const snapshot = await getCountFromServer(this.#query(source, constraints));
+  async count(query: QuerySpec): Promise<number> {
+    const snapshot = await getCountFromServer(this.#query(query));
 
     return snapshot.data().count;
   }
 
-  async sum(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    field: string,
-  ): Promise<number> {
-    const snapshot = await getAggregateFromServer(
-      this.#query(source, constraints),
-      { value: webSum(field) },
-    );
+  async sum(query: QuerySpec, field: string): Promise<number> {
+    const snapshot = await getAggregateFromServer(this.#query(query), {
+      value: webSum(field),
+    });
 
     return snapshot.data().value;
   }
 
-  async average(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    field: string,
-  ): Promise<number | null> {
-    const snapshot = await getAggregateFromServer(
-      this.#query(source, constraints),
-      { value: webAverage(field) },
-    );
+  async average(query: QuerySpec, field: string): Promise<number | null> {
+    const snapshot = await getAggregateFromServer(this.#query(query), {
+      value: webAverage(field),
+    });
 
     return snapshot.data().value;
   }
 
-  onSnapshotDoc(
-    segments: readonly string[],
-    observer: DocObserver,
-  ): Unsubscribe {
+  onSnapshotDoc(path: string, observer: DocObserver): Unsubscribe {
     return webOnSnapshot(
-      this.#doc(segments),
+      webDoc(this.#fs, path),
       (snapshot) => observer.next(rawSnapshot(snapshot)),
       observer.error?.bind(observer),
     );
   }
 
-  onSnapshotQuery(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    observer: QueryObserver,
-  ): Unsubscribe {
+  onSnapshotQuery(query: QuerySpec, observer: QueryObserver): Unsubscribe {
     return webOnSnapshot(
-      this.#query(source, constraints),
+      this.#query(query),
       (snapshot) =>
         observer.next(
           snapshot.docs.map((doc) => ({
@@ -307,74 +294,28 @@ export class WebDriver implements Driver {
     );
   }
 
-  runTransaction<T>(
-    fn: (tx: TxDriver) => Promise<T>,
-    options?: TransactionOptions,
-  ): Promise<T> {
-    return webRunTransaction(
-      this.#fs,
-      (transaction) => {
-        const tx: TxDriver = {
-          native: this.native,
-          ref: transaction,
-          get: async (segments) =>
-            rawSnapshot(await transaction.get(this.#doc(segments))),
-          set: (segments, data, options) => {
-            transaction.set(
-              this.#doc(segments),
-              data,
-              this.#setOptions(options),
-            );
-          },
-          update: (segments, data) => {
-            transaction.update(this.#doc(segments), data);
-          },
-          delete: (segments) => {
-            transaction.delete(this.#doc(segments));
-          },
-        };
-
-        return fn(tx);
-      },
-      options,
-    );
+  docRef(path: string, def: CollectionDef): unknown {
+    return webDoc(this.#fs, path).withConverter(this.#converter(def));
   }
 
-  batch(): BatchDriver {
-    const batch = webWriteBatch(this.#fs);
-
-    return {
-      native: this.native,
-      set: (segments, data, options) => {
-        batch.set(this.#doc(segments), data, this.#setOptions(options));
-      },
-      update: (segments, data) => {
-        batch.update(this.#doc(segments), data);
-      },
-      delete: (segments) => {
-        batch.delete(this.#doc(segments));
-      },
-      commit: async () => {
-        await batch.commit();
-      },
-    };
+  collectionRef(path: string, def: CollectionDef): unknown {
+    return webCollection(this.#fs, path).withConverter(this.#converter(def));
   }
 
-  docRef(segments: readonly string[], def: CollectionDef): unknown {
-    return this.#doc(segments).withConverter(this.#converter(def));
+  queryRef(query: QuerySpec, def: CollectionDef): unknown {
+    return this.#query(query).withConverter(this.#converter(def));
+  }
+}
+
+function setOptions(options: WriteOptions | undefined): SetOptions {
+  if (options?.mergeFields) {
+    return { mergeFields: [...options.mergeFields] };
+  }
+  if (options?.merge) {
+    return { merge: true };
   }
 
-  collectionRef(segments: readonly string[], def: CollectionDef): unknown {
-    return this.#collection(segments).withConverter(this.#converter(def));
-  }
-
-  queryRef(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    def: CollectionDef,
-  ): unknown {
-    return this.#query(source, constraints).withConverter(this.#converter(def));
-  }
+  return {};
 }
 
 // Document id reference translates to SDK documentId field path

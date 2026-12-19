@@ -3,14 +3,14 @@ import type {
   CollectionReference,
   DocumentReference,
   Firestore,
-  Query,
+  Query as WebQuery,
   Transaction as WebTransaction,
 } from "firebase/firestore";
 
 import { Database } from "@/core/database";
 import type { Transaction } from "@/core/database";
 import type { CollectionHandle, DocumentHandle } from "@/core/handles";
-import type { OrderField, QueryBuilder } from "@/core/query";
+import type { OrderField, Query } from "@/core/query";
 import type { InferOutput } from "@/core/types";
 import { WebDriver } from "@/drivers/web";
 
@@ -34,8 +34,8 @@ export function collectionRef<S extends StandardSchemaV1>(
 export function queryRef<
   S extends StandardSchemaV1,
   O extends ReadonlyArray<OrderField<S>>,
->(builder: QueryBuilder<S, O>): Query<InferOutput<S>> {
-  return builder.ref as Query<InferOutput<S>>;
+>(query: Query<S, O>): WebQuery<InferOutput<S>> {
+  return query.ref as WebQuery<InferOutput<S>>;
 }
 
 export function transactionRef(tx: Transaction): WebTransaction {

@@ -6,10 +6,6 @@ export type DocumentData = Record<string, unknown>;
 // Field for where()/orderBy(), dotted path or document id reference
 export type FieldRef = string | DocumentIdRef;
 
-export type QuerySource =
-  | { readonly kind: "collection"; readonly segments: readonly string[] }
-  | { readonly kind: "collectionGroup"; readonly collectionId: string };
-
 // Neutral query AST each driver translates to its SDK
 export type Constraint =
   | { type: "where"; field: FieldRef; op: WhereFilterOp; value: unknown }
@@ -20,6 +16,13 @@ export type Constraint =
   | { type: "endAt"; values: readonly unknown[] }
   | { type: "endBefore"; values: readonly unknown[] };
 
+export interface QuerySpec {
+  readonly source:
+    | { readonly collection: string }
+    | { readonly collectionGroup: string };
+  readonly constraints: readonly Constraint[];
+}
+
 export interface RawSnapshot {
   readonly id: string;
   readonly path: string;
@@ -29,6 +32,17 @@ export interface RawSnapshot {
 export type WriteOptions =
   | { readonly merge: true; readonly mergeFields?: never }
   | { readonly mergeFields: readonly string[]; readonly merge?: never };
+
+// Data is neutral, the driver converts it to SDK values
+export type WriteOp =
+  | {
+      readonly type: "set";
+      readonly path: string;
+      readonly data: unknown;
+      readonly options: WriteOptions | undefined;
+    }
+  | { readonly type: "update"; readonly path: string; readonly data: unknown }
+  | { readonly type: "delete"; readonly path: string };
 
 export interface TransactionOptions {
   readonly maxAttempts?: number;
@@ -55,88 +69,37 @@ export interface NativeAdapter {
   bytesFromUint8Array(bytes: Uint8Array): unknown;
 }
 
-// Transaction writes buffer until commit, so only get awaits
-export interface TxDriver {
-  readonly native: NativeAdapter;
-  readonly ref: unknown;
-  get(segments: readonly string[]): Promise<RawSnapshot | null>;
-  set(
-    segments: readonly string[],
-    data: DocumentData,
-    options?: WriteOptions,
-  ): void;
-  update(segments: readonly string[], data: DocumentData): void;
-  delete(segments: readonly string[]): void;
-}
-
-// Blind batched writes, buffer synchronously until an explicit commit
+// Writes apply to the SDK at once so its validation throws at the call
 export interface BatchDriver {
-  readonly native: NativeAdapter;
-  set(
-    segments: readonly string[],
-    data: DocumentData,
-    options?: WriteOptions,
-  ): void;
-  update(segments: readonly string[], data: DocumentData): void;
-  delete(segments: readonly string[]): void;
+  write(op: WriteOp): void;
   commit(): Promise<void>;
 }
 
+export interface TxDriver {
+  readonly ref: unknown;
+  get(path: string): Promise<RawSnapshot | null>;
+  write(op: WriteOp): void;
+}
+
 export interface Driver {
-  readonly native: NativeAdapter;
-
-  getDoc(segments: readonly string[]): Promise<RawSnapshot | null>;
-  setDoc(
-    segments: readonly string[],
-    data: DocumentData,
-    options?: WriteOptions,
-  ): Promise<void>;
-  updateDoc(segments: readonly string[], data: DocumentData): Promise<void>;
-  addDoc(segments: readonly string[], data: DocumentData): Promise<string>;
-  deleteDoc(segments: readonly string[]): Promise<void>;
-
-  runQuery(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-  ): Promise<RawSnapshot[]>;
-  count(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-  ): Promise<number>;
-  sum(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    field: string,
-  ): Promise<number>;
-  // Null when no document matches, empty set has no average
-  average(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    field: string,
-  ): Promise<number | null>;
-
-  onSnapshotDoc(
-    segments: readonly string[],
-    observer: DocObserver,
-  ): Unsubscribe;
-  onSnapshotQuery(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    observer: QueryObserver,
-  ): Unsubscribe;
-
+  get(path: string): Promise<RawSnapshot | null>;
+  add(collectionPath: string, data: unknown): Promise<string>;
+  batch(): BatchDriver;
   runTransaction<T>(
     fn: (tx: TxDriver) => Promise<T>,
     options?: TransactionOptions,
   ): Promise<T>;
 
-  batch(): BatchDriver;
+  query(query: QuerySpec): Promise<RawSnapshot[]>;
+  count(query: QuerySpec): Promise<number>;
+  sum(query: QuerySpec, field: string): Promise<number>;
+  // Null when no document matches, empty set has no average
+  average(query: QuerySpec, field: string): Promise<number | null>;
 
-  docRef(segments: readonly string[], def: CollectionDef): unknown;
-  collectionRef(segments: readonly string[], def: CollectionDef): unknown;
-  queryRef(
-    source: QuerySource,
-    constraints: readonly Constraint[],
-    def: CollectionDef,
-  ): unknown;
+  onSnapshotDoc(path: string, observer: DocObserver): Unsubscribe;
+  onSnapshotQuery(query: QuerySpec, observer: QueryObserver): Unsubscribe;
+
+  docRef(path: string, def: CollectionDef): unknown;
+  collectionRef(path: string, def: CollectionDef): unknown;
+  queryRef(query: QuerySpec, def: CollectionDef): unknown;
 }

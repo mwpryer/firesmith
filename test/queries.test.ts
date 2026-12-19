@@ -18,7 +18,7 @@ for (const kit of allKits) {
           .collection(users)
           .where("age", ">=", 30)
           .orderBy("age", "desc")
-          .list();
+          .get();
         expect(docs.map((u) => u.name)).toEqual(["C", "B"]);
       });
 
@@ -87,7 +87,7 @@ for (const kit of allKits) {
         await col.set("z", sampleUser({ name: "Z" }));
         await col.set("m", sampleUser({ name: "M" }));
         // a, b, c are seeded, then z, m, so insertion order is a b c z m
-        const docs = await col.query().get();
+        const docs = await col.get();
         expect(docs.map((u) => u.id)).toEqual(["a", "b", "c", "m", "z"]);
       });
 

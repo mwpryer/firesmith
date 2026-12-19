@@ -49,7 +49,9 @@ describe("admin", () => {
       expect(doc.name).toBe("John Doe");
       const listed = (await adminCollectionRef(col).get()).docs[0]!.data();
       expect(listed.createdAt).toBeInstanceOf(Date);
-      const queried = (await adminQueryRef(col.query()).get()).docs[0]!.data();
+      const queried = (
+        await adminQueryRef(col.orderBy("name")).get()
+      ).docs[0]!.data();
       expect(queried.createdAt).toBeInstanceOf(Date);
     });
 
@@ -89,11 +91,9 @@ describe("admin", () => {
       });
 
       await adminKit.db.runTransaction(async (tx) => {
-        const snapshot = await adminTransactionRef(tx).get(
-          adminQueryRef(col.query()),
-        );
+        const snapshot = await adminTransactionRef(tx).get(adminQueryRef(col));
         const post = snapshot.docs[0]!;
-        tx.collection(posts).update(post.id, { likes: post.data().likes + 1 });
+        tx.update(col.doc(post.id), { likes: post.data().likes + 1 });
       });
 
       expect((await col.get("p1"))!.likes).toBe(2);
@@ -124,7 +124,9 @@ describe("web", () => {
       expect(doc.name).toBe("John Doe");
       const listed = (await getDocs(webCollectionRef(col))).docs[0]!.data();
       expect(listed.createdAt).toBeInstanceOf(Date);
-      const queried = (await getDocs(webQueryRef(col.query()))).docs[0]!.data();
+      const queried = (
+        await getDocs(webQueryRef(col.orderBy("name")))
+      ).docs[0]!.data();
       expect(queried.createdAt).toBeInstanceOf(Date);
     });
 
@@ -164,7 +166,7 @@ describe("web", () => {
         const john = await webTransactionRef(tx).get(
           webDocRef(col.doc("john")),
         );
-        tx.collection(users).update("john", { age: john.data()!.age + 1 });
+        tx.update(col.doc("john"), { age: john.data()!.age + 1 });
       });
 
       expect((await col.get("john"))!.age).toBe(37);

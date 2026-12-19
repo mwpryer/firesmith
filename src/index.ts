@@ -23,25 +23,25 @@ export type {
 } from "@/core/firestore";
 export { FiresmithError } from "@/core/errors";
 
-export { Batch, Database, Transaction } from "@/core/database";
+export type { Batch, Database, Transaction } from "@/core/database";
 export type { TransactionOptions, Unsubscribe } from "@/core/driver";
-export {
-  BatchCollectionHandle,
-  BatchDocumentHandle,
+export type {
   CollectionHandle,
+  DocSnapshotObserver,
   DocumentHandle,
-  TxCollectionHandle,
-  TxDocumentHandle,
 } from "@/core/handles";
-export type { DocSnapshotObserver } from "@/core/handles";
-export { QueryBuilder } from "@/core/query";
 export type {
   CursorValues,
   DocCursor,
   NumericField,
+  OrderedQuery,
   OrderField,
+  OrderValue,
+  Query,
   QuerySnapshotObserver,
   WhereField,
+  WhereOp,
+  WhereOperand,
   WhereValue,
 } from "@/core/query";
 

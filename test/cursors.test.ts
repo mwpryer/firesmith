@@ -132,13 +132,6 @@ for (const kit of allKits) {
         const earlier = new Date("2019-01-01T00:00:00.000Z");
         expect(await byDate.endBefore(earlier).get()).toEqual([]);
       });
-
-      it("rejects a cursor without an orderBy", async () => {
-        await expect(
-          // @ts-expect-error a cursor needs an orderBy
-          kit.db.collection(users).query().startAt(20).get(),
-        ).rejects.toThrow();
-      });
     });
   });
 }

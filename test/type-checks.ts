@@ -57,6 +57,8 @@ function queryTypes(): void {
   void h.where(documentId(), "==", 1);
   // @ts-expect-error in takes an array of id strings
   void h.where(documentId(), "in", "a");
+  // @ts-expect-error a document id is never an array
+  void h.where(documentId(), "array-contains-any", []);
   // Aggregations are constrained to numeric field paths
   void h.sum("age");
   void h.average("age");
@@ -166,17 +168,12 @@ function writeTypes(): void {
   // @ts-expect-error merge and mergeFields are exclusive modes
   void p.set("p1", patch, { merge: true, mergeFields: ["address.city"] });
   void p.doc("p1").set(patch, fields);
-  const batch = db.batch().collection(places);
-  batch.set("p1", patch, { merge: true });
-  batch.set("p1", patch, fields);
-  batch.doc("p1").set(patch, { merge: true });
-  batch.doc("p1").set(patch, fields);
+  const batch = db.batch();
+  batch.set(p.doc("p1"), patch, { merge: true });
+  batch.set(p.doc("p1"), patch, fields);
   void db.runTransaction(async (tx) => {
-    const col = tx.collection(places);
-    col.set("p1", patch, { merge: true });
-    col.set("p1", patch, fields);
-    col.doc("p1").set(patch, { merge: true });
-    col.doc("p1").set(patch, fields);
+    tx.set(p.doc("p1"), patch, { merge: true });
+    tx.set(p.doc("p1"), patch, fields);
   });
   // @ts-expect-error full writes still require complete nested maps
   void p.set("p1", { ...samplePlace(), address: { city: "Leeds" } });
@@ -207,15 +204,22 @@ function writeTypes(): void {
   // mergeFields names known field paths only
   // @ts-expect-error nope is not a field path on this schema
   void p.set("p1", { name: "x" }, { mergeFields: ["nope"] });
-  // Batch handles expose write but never read, and have no add
-  const b = db.batch().collection(users);
-  void b.set("a", sampleUser());
-  void b.update("a", { age: increment(1) });
-  void b.delete("a");
-  // @ts-expect-error batch handles cannot read
-  void b.get("a");
+  // A batch writes but never reads, and has no add
+  const b = db.batch();
+  const a = u.doc("a");
+  b.set(a, sampleUser());
+  b.update(a, { age: increment(1) });
+  b.delete(a);
+  // @ts-expect-error a batch cannot read
+  void b.get(a);
   // @ts-expect-error batch has no add, nothing returns an id pre-commit
   void b.add(sampleUser());
+  // @ts-expect-error batch writes are typed by the document's schema
+  b.update(a, { age: "old" });
+  void db.runTransaction(async (tx) => {
+    // @ts-expect-error transaction writes are typed by the document's schema
+    tx.set(a, { name: "John" });
+  });
   // @ts-expect-error id comes from the path, not a schema field
   void collection("bad", z.object({ id: z.string() }));
   // @ts-expect-error meta is document metadata, not a schema field
@@ -359,6 +363,12 @@ function cursorTypes(): void {
   void byAge.startAfterDoc(user);
   // @ts-expect-error document must come from the same schema
   void byAgeThenId.startAfterDoc(post);
+  // @ts-expect-error a collection has no cursors until it is ordered
+  void db.collection(users).startAt(20);
+  // @ts-expect-error a filtered query has no cursors until it is ordered
+  void db.collection(users).where("age", ">=", 18).startAfterDoc(user);
+  // @ts-expect-error a collection group has no cursors until it is ordered
+  void db.collectionGroup(users).endBefore("users/john");
 }
 
 // A union schema queries any member's field, typed by the members declaring it

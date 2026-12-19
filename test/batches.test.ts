@@ -20,9 +20,9 @@ for (const kit of allKits) {
         );
 
         const batch = kit.db.batch();
-        batch.collection(users).set("john", sampleUser());
-        batch.collection(users).update("jane", { age: increment(4) });
-        batch.collection(users).doc("john").collection(posts).set("p1", {
+        batch.set(col.doc("john"), sampleUser());
+        batch.update(col.doc("jane"), { age: increment(4) });
+        batch.set(col.doc("john").collection(posts).doc("p1"), {
           title: "Notes",
           likes: 3,
         });
@@ -46,8 +46,8 @@ for (const kit of allKits) {
         await col.set("jane", sampleUser({ name: "Jane Doe" }));
 
         const batch = kit.db.batch();
-        batch.collection(users).set("john", { age: 37 }, { merge: true });
-        batch.collection(users).delete("jane");
+        batch.set(col.doc("john"), { age: 37 }, { merge: true });
+        batch.delete(col.doc("jane"));
         await batch.commit();
 
         const john = await col.get("john");

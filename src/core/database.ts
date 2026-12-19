@@ -1,23 +1,80 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
+import { readSnapshot } from "@/core/coerce";
 import type {
   BatchDriver,
   Driver,
   TransactionOptions,
   TxDriver,
+  WriteOp,
+  WriteOptions,
 } from "@/core/driver";
-import {
-  BatchCollectionHandle,
-  CollectionHandle,
-  TxCollectionHandle,
-} from "@/core/handles";
-import { QueryBuilder } from "@/core/query";
-import type { CollectionDef } from "@/core/types";
+import { CollectionHandle, type DocumentHandle } from "@/core/handles";
+import { Query } from "@/core/query";
+import type {
+  CollectionDef,
+  Doc,
+  InferOutput,
+  MergeOptions,
+  UpdateData,
+  UpdatePaths,
+  WithFieldValue,
+} from "@/core/types";
 
-export class Transaction {
+// Sync writes so a forgotten await still enqueues before commit
+class BufferedWrites {
+  readonly #write: (op: WriteOp) => void;
+
+  constructor(write: (op: WriteOp) => void) {
+    this.#write = write;
+  }
+
+  set<S extends StandardSchemaV1>(
+    doc: DocumentHandle<S>,
+    data: WithFieldValue<InferOutput<S>>,
+  ): void;
+  set<S extends StandardSchemaV1>(
+    doc: DocumentHandle<S>,
+    data: UpdateData<InferOutput<S>>,
+    options: MergeOptions<InferOutput<S>>,
+  ): void;
+  set(
+    doc: DocumentHandle<StandardSchemaV1>,
+    data: unknown,
+    options?: WriteOptions,
+  ): void {
+    this.#write({
+      type: "set",
+      path: doc.path,
+      data,
+      options,
+    });
+  }
+
+  update<S extends StandardSchemaV1>(
+    doc: DocumentHandle<S>,
+    data: UpdatePaths<InferOutput<S>>,
+  ): void {
+    this.#write({
+      type: "update",
+      path: doc.path,
+      data,
+    });
+  }
+
+  delete<S extends StandardSchemaV1>(doc: DocumentHandle<S>): void {
+    this.#write({
+      type: "delete",
+      path: doc.path,
+    });
+  }
+}
+
+export class Transaction extends BufferedWrites {
   readonly #tx: TxDriver;
 
   constructor(tx: TxDriver) {
+    super((op) => tx.write(op));
     this.#tx = tx;
   }
 
@@ -26,24 +83,21 @@ export class Transaction {
     return this.#tx.ref;
   }
 
-  collection<S extends StandardSchemaV1>(
-    def: CollectionDef<S>,
-  ): TxCollectionHandle<S> {
-    return new TxCollectionHandle(this.#tx, def, [def.name]);
+  async get<S extends StandardSchemaV1>(
+    doc: DocumentHandle<S>,
+  ): Promise<Doc<S> | null> {
+    const snapshot = await this.#tx.get(doc.path);
+
+    return snapshot && readSnapshot(doc.def, snapshot);
   }
 }
 
-export class Batch {
+export class Batch extends BufferedWrites {
   readonly #batch: BatchDriver;
 
   constructor(batch: BatchDriver) {
+    super((op) => batch.write(op));
     this.#batch = batch;
-  }
-
-  collection<S extends StandardSchemaV1>(
-    def: CollectionDef<S>,
-  ): BatchCollectionHandle<S> {
-    return new BatchCollectionHandle<S>(this.#batch, [def.name]);
   }
 
   commit(): Promise<void> {
@@ -61,20 +115,14 @@ export class Database {
   collection<S extends StandardSchemaV1>(
     def: CollectionDef<S>,
   ): CollectionHandle<S> {
-    return new CollectionHandle(this.#driver, def, [def.name]);
+    return new CollectionHandle(this.#driver, def, def.name);
   }
 
   // Cross-parent query over every collection sharing this id
-  collectionGroup<S extends StandardSchemaV1>(
-    def: CollectionDef<S>,
-  ): QueryBuilder<S> {
-    return new QueryBuilder({
-      driver: this.#driver,
-      def,
-      source: {
-        kind: "collectionGroup",
-        collectionId: def.name,
-      },
+  collectionGroup<S extends StandardSchemaV1>(def: CollectionDef<S>): Query<S> {
+    return new Query(this.#driver, def, {
+      source: { collectionGroup: def.name },
+      constraints: [],
     });
   }
 

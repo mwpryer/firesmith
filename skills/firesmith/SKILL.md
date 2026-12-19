@@ -58,12 +58,12 @@ The schema is any [Standard Schema](https://standardschema.dev) validator (Zod, 
 ## Core rules
 
 1. **`id` and `meta` come from the path.** Never declare either in a schema (compile error). Reads merge in `id` and `meta.path`, the full document path; writes strip both. `add(data)` returns the generated id.
-2. **Missing reads are `null`.** `get()` returns `Doc<S> | null`; there is no `.exists` snapshot to check (use `.doc(id).exists()` for a boolean).
+2. **Missing reads are `null`.** `get()` returns `Doc<S> | null`; there is no `.exists` snapshot to check.
 3. **Values coerce at the boundary.** Write a `Date`, read a `Date` (stored as `Timestamp`); write a `Uint8Array`, read a `Uint8Array` (stored as SDK bytes). Deep through maps and arrays.
 4. **Sentinels are `firesmith`'s own.** Import `serverTimestamp`, `increment`, `arrayUnion`, `arrayRemove`, `deleteField` from `firesmith`, never `FieldValue` from an SDK. Each is type-constrained to the fields it fits (`increment` on numbers, `deleteField` on optional fields and record entries only).
 5. **Queries are typed to the schema.** `where` / `orderBy` take typed dotted paths into nested maps (`"customer.address.city"`); a misspelt field or wrong value type is a compile error. Target the id with `documentId()` from `firesmith`. Paginate with `.orderBy(documentId())` last and `startAfterDoc(last)`. A returned `Date` keeps full precision as a cursor but a copy does not, such as one parsed from JSON, so keep a timestamp sort field in `raw` when cursors pass through an API. Value cursors are typed against the `orderBy` chain; in a collection-group query the `documentId()` value is `doc.meta.path`.
 6. **Dotted-path keys work in `update` only.** `update("o1", { "totals.items": increment(1) })` touches one nested field. Merge `set` accepts recursively partial nested objects with `merge: true` or `mergeFields`, including nested optional-field deletions. Whole-map `update` values must be complete replacements.
-7. **Transaction and batch writes take no `await`.** Reads in a transaction are async; writes return `void` and buffer until commit. Batches are write-only (no `get`, no `add`) and apply atomically on `.commit()`.
+7. **Transaction and batch writes take no `await`.** Both take document handles, for example `tx.get(doc)` and `tx.update(doc, data)`. Reads in a transaction are async; writes return `void` and buffer until commit. Batches are write-only (no `get`, no `add`) and apply atomically on `.commit()`.
 8. **No runtime validation.** A document drifted from its schema comes back typed as valid. Where drift matters, run the schema on the result yourself.
 9. **SDK semantics win.** `firesmith` never wraps Firestore, network, or permission errors; `FiresmithError` covers only `firesmith`'s own failures. Anything `firesmith` does not wrap is reachable via `.ref` on collection, document and query handles, and on a transaction. Batches have no escape hatch.
 
@@ -75,8 +75,8 @@ const col = db.collection(posts);
 // Reads
 // Doc | null
 await col.get("hello");
-// boolean
-await col.doc("hello").exists();
+// Doc[], the whole collection
+await col.get();
 
 // Writes, also on col.doc("hello")
 await col.set("hello", { title: "Hi", likes: 0, createdAt: new Date() });
@@ -86,7 +86,7 @@ await col.update("hello", { likes: increment(1) });
 const id = await col.add({ title: "New", likes: 0, createdAt: new Date() });
 await col.delete(id);
 
-// Queries, immutable builder, .get() alias .list()
+// Queries, immutable builder, cursors once ordered
 await col.where("likes", ">=", 10).orderBy("likes", "desc").limit(5).get();
 await col.count();
 // 0 over empty match
@@ -104,13 +104,14 @@ await db.collectionGroup(comments).orderBy("createdAt").get();
 
 // Transaction, reads async, writes sync
 await db.runTransaction(async (tx) => {
-  const post = await tx.collection(posts).get("hello");
-  if (post) tx.collection(posts).update("hello", { likes: post.likes + 1 });
+  const hello = db.collection(posts).doc("hello");
+  const post = await tx.get(hello);
+  if (post) tx.update(hello, { likes: post.likes + 1 });
 });
 
 // Batch, write-only, atomic on commit
 const batch = db.batch();
-batch.collection(posts).update("hello", { likes: increment(1) });
+batch.update(col.doc("hello"), { likes: increment(1) });
 await batch.commit();
 ```
 

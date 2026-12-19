@@ -57,21 +57,19 @@ for (const kit of allKits) {
         await col.add(source);
 
         await kit.db.runTransaction(async (tx) => {
-          const txCol = tx.collection(records);
-          const doc = (await txCol.get("one"))!;
-          txCol.set("tx-copy", doc);
-          txCol.set("tx-merge", doc, { merge: true });
-          txCol.update("tx-update", doc);
+          const doc = (await tx.get(col.doc("one")))!;
+          tx.set(col.doc("tx-copy"), doc);
+          tx.set(col.doc("tx-merge"), doc, { merge: true });
+          tx.update(col.doc("tx-update"), doc);
         });
 
         const batch = kit.db.batch();
-        const batchCol = batch.collection(records);
-        batchCol.set("batch-copy", source);
-        batchCol.set("batch-merge", source, { merge: true });
-        batchCol.update("batch-update", source);
+        batch.set(col.doc("batch-copy"), source);
+        batch.set(col.doc("batch-merge"), source, { merge: true });
+        batch.update(col.doc("batch-update"), source);
         await batch.commit();
 
-        const copies = await col.query().get();
+        const copies = await col.get();
         expect(copies).toHaveLength(10);
         for (const copy of copies) {
           expect(copy).toMatchObject({
@@ -167,11 +165,9 @@ for (const kit of allKits) {
         expect(written!.at.toMillis()).toBe(1700000060000);
       });
 
-      it("reports existence and returns null for a missing document", async () => {
+      it("returns null for a missing document", async () => {
         const col = kit.db.collection(users);
         await col.set("john", sampleUser());
-        expect(await col.doc("john").exists()).toBe(true);
-        expect(await col.doc("nope").exists()).toBe(false);
         expect(await col.get("nope")).toBeNull();
       });
 

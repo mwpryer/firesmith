@@ -27,8 +27,8 @@ const posts = collection(
 const post = await db.collection(posts).get("hello");
 // same, via document handle
 const same = await db.collection(posts).doc("hello").get();
-// boolean
-const there = await db.collection(posts).doc("hello").exists();
+// Doc[], every document in the collection
+const all = await db.collection(posts).get();
 ```
 
 `Doc<S> = InferOutput<S> & { id: string; meta: { path: string } }`. `id` is the document id and `meta.path` its full path, for example `users/john/posts/p1`. Both are merged in on read and never stored.
@@ -89,7 +89,7 @@ await db.collection(posts).update("hello", { stats: { views: 0 } });
 
 Dotted keys are field-path notation in `update` only. In a merge `set`, Firestore stores `"stats.views"` as a literal field name, so nest an object instead: `set(id, { stats: { views: 0 } }, { merge: true })`.
 
-Merge `set` accepts recursively partial maps with `merge: true` or `mergeFields`, on normal, transaction and batch handles. Nested fields accept type-compatible sentinels, including `deleteField()` on optional fields. Array elements and atomic values such as dates stay complete. Whole-map `update` values require every required child because they replace the map.
+Merge `set` accepts recursively partial maps with `merge: true` or `mergeFields`, on document handles, transactions and batches. Nested fields accept type-compatible sentinels, including `deleteField()` on optional fields. Array elements and atomic values such as dates stay complete. Whole-map `update` values require every required child because they replace the map.
 
 ```ts
 await db
@@ -99,7 +99,7 @@ await db
 
 ## Queries
 
-The builder is immutable, so a base query is reusable. `.get()` (alias `.list()`) returns `Doc[]` and drops non-existent snapshots.
+A collection is itself a query, and every builder step returns a new one, so a base query is reusable. `.get()` returns `Doc[]`. Cursor methods exist only once the query has an `orderBy`.
 
 ```ts
 import { documentId } from "firesmith";
@@ -203,15 +203,16 @@ const recent = await db
 
 ## Transactions
 
-Reads are async and must precede writes; writes return `void`, buffer synchronously, and commit at the end (no `await` on writes). The callback may retry, so keep it side-effect free.
+A transaction reads and writes document handles, as in the SDKs. Reads are async and must precede writes; writes return `void`, buffer synchronously, and commit at the end (no `await` on writes). The callback may retry, so keep it side-effect free.
 
 ```ts
 // options optional, Firestore defaults to 5
 await db.runTransaction(
   async (tx) => {
-    const post = await tx.collection(posts).get("hello");
+    const hello = db.collection(posts).doc("hello");
+    const post = await tx.get(hello);
     if (!post) return;
-    tx.collection(posts).update("hello", { likes: post.likes + 1 });
+    tx.update(hello, { likes: post.likes + 1 });
   },
   { maxAttempts: 3 },
 );
@@ -221,12 +222,12 @@ For reads `firesmith` doesn't wrap, such as an admin query, see the escape hatch
 
 ## Batched writes
 
-Blind atomic writes without transaction retry/contention cost (and they work offline on web). Write-only: no `get` (a batch never reads) and no `add` (nothing returns an id before commit). Writes are coerced and typed as on a normal handle.
+Blind atomic writes without transaction retry/contention cost (and they work offline on web). Write-only: no `get` (a batch never reads) and no `add` (nothing returns an id before commit). Writes take document handles and are coerced and typed as on a document handle.
 
 ```ts
 const batch = db.batch();
-batch.collection(posts).update("hello", { likes: increment(1) });
-batch.collection(posts).delete("old-draft");
+batch.update(db.collection(posts).doc("hello"), { likes: increment(1) });
+batch.delete(db.collection(posts).doc("old-draft"));
 await batch.commit();
 ```
 
@@ -300,7 +301,7 @@ await db.runTransaction(async (tx) => {
   const drafts = db.collection(posts).where("likes", "==", 0);
   const snap = await transactionRef(tx).get(queryRef(drafts));
   for (const post of snap.docs) {
-    tx.collection(posts).delete(post.id);
+    tx.delete(db.collection(posts).doc(post.id));
   }
 });
 ```
