@@ -131,7 +131,16 @@ For pagination, order by `documentId()` after the sort field and pass the last d
 
 Operator typing: `in` / `not-in` take an array, `array-contains` an element, `array-contains-any` an array of elements, comparison operators the field's type. Dotted paths reach into nested maps (`where("stats.views", ">", 100)`) and stop at arrays and timestamps (query those as whole values: `where("tags", "array-contains", "vip")`, never `"tags.0"`).
 
-Chained `where` is AND-only; there is no `or()`. For a disjunction drop to the SDK via `.ref`.
+Chained `where` calls are ANDed. For a disjunction, pass `where` a function that builds the filter from typed `or`, `and` and `where`:
+
+```ts
+const found = await db
+  .collection(posts)
+  .where(({ or, where }) =>
+    or(where("likes", ">=", 100), where("title", "==", "Hello")),
+  )
+  .get();
+```
 
 ### Query by document id
 

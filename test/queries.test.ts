@@ -39,6 +39,31 @@ for (const kit of allKits) {
         expect(docs.map((u) => u.name).sort()).toEqual(["A", "C"]);
       });
 
+      it("filters with or", async () => {
+        const docs = await kit.db
+          .collection(users)
+          .where(({ or, where }) =>
+            or(where("age", "==", 20), where("name", "==", "C")),
+          )
+          .get();
+        expect(docs.map((u) => u.name).sort()).toEqual(["A", "C"]);
+      });
+
+      it("nests and inside or beside a plain filter", async () => {
+        const docs = await kit.db
+          .collection(users)
+          .where(({ and, or, where }) =>
+            or(
+              and(where("age", ">", 20), where("name", "==", "B")),
+              where("age", "==", 40),
+            ),
+          )
+          .where("age", "<", 40)
+          .orderBy("age")
+          .get();
+        expect(docs.map((u) => u.name)).toEqual(["B"]);
+      });
+
       it("filters with array-contains", async () => {
         const col = kit.db.collection(users);
         await col.set(

@@ -2,6 +2,7 @@ import {
   AggregateField,
   FieldPath as AdminFieldPath,
   FieldValue as AdminFieldValue,
+  Filter as AdminFilter,
   type DocumentSnapshot,
   type Firestore,
   type FirestoreDataConverter,
@@ -20,6 +21,7 @@ import type {
   DocumentData,
   Driver,
   FieldRef,
+  Filter,
   NativeAdapter,
   QueryObserver,
   QuerySpec,
@@ -136,8 +138,8 @@ export class AdminDriver implements Driver {
         : this.#fs.collectionGroup(source.collectionGroup);
     // Admin rejects where() after a cursor, filters are ANDed so apply them first
     const filtersFirst = [
-      ...constraints.filter((constraint) => constraint.type === "where"),
-      ...constraints.filter((constraint) => constraint.type !== "where"),
+      ...constraints.filter((constraint) => constraint.type === "filter"),
+      ...constraints.filter((constraint) => constraint.type !== "filter"),
     ];
     for (const constraint of filtersFirst) {
       query = this.#applyConstraint(query, constraint);
@@ -148,12 +150,8 @@ export class AdminDriver implements Driver {
 
   #applyConstraint(query: Query, constraint: Constraint): Query {
     switch (constraint.type) {
-      case "where":
-        return query.where(
-          fieldRef(constraint.field),
-          constraint.op,
-          toNative(constraint.value, this.#native),
-        );
+      case "filter":
+        return query.where(this.#filter(constraint.filter));
       case "orderBy":
         return query.orderBy(fieldRef(constraint.field), constraint.direction);
       case "limit":
@@ -166,6 +164,21 @@ export class AdminDriver implements Driver {
         return query.endAt(...this.#values(constraint.values));
       case "endBefore":
         return query.endBefore(...this.#values(constraint.values));
+    }
+  }
+
+  #filter(filter: Filter): AdminFilter {
+    switch (filter.type) {
+      case "where":
+        return AdminFilter.where(
+          fieldRef(filter.field),
+          filter.op,
+          toNative(filter.value, this.#native),
+        );
+      case "or":
+        return AdminFilter.or(...filter.filters.map((f) => this.#filter(f)));
+      case "and":
+        return AdminFilter.and(...filter.filters.map((f) => this.#filter(f)));
     }
   }
 

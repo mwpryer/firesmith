@@ -1,5 +1,6 @@
 import {
   addDoc as webAddDoc,
+  and as webAnd,
   arrayRemove as webArrayRemove,
   arrayUnion as webArrayUnion,
   average as webAverage,
@@ -18,6 +19,7 @@ import {
   increment as webIncrement,
   limit as webLimit,
   onSnapshot as webOnSnapshot,
+  or as webOr,
   orderBy as webOrderBy,
   query as webQuery,
   runTransaction as webRunTransaction,
@@ -36,7 +38,9 @@ import {
   type Firestore,
   type FirestoreDataConverter,
   type Query,
-  type QueryConstraint,
+  type QueryCompositeFilterConstraint,
+  type QueryFieldFilterConstraint,
+  type QueryNonFilterConstraint,
   type QueryDocumentSnapshot,
   type SetOptions,
   type SnapshotOptions,
@@ -50,6 +54,7 @@ import type {
   DocumentData,
   Driver,
   FieldRef,
+  Filter,
   NativeAdapter,
   QueryObserver,
   QuerySpec,
@@ -174,17 +179,40 @@ export class WebDriver implements Driver {
         ? webCollection(this.#fs, source.collection)
         : webCollectionGroup(this.#fs, source.collectionGroup);
 
-    return webQuery(base, ...constraints.map((c) => this.#constraint(c)));
+    const filters = constraints.flatMap((constraint) =>
+      constraint.type === "filter" ? [this.#filter(constraint.filter)] : [],
+    );
+    const rest = constraints.flatMap((constraint) =>
+      constraint.type === "filter" ? [] : [this.#constraint(constraint)],
+    );
+
+    // A composite filter must be the only top-level filter, so AND them into one
+    return filters.length === 0
+      ? webQuery(base, ...rest)
+      : webQuery(base, webAnd(...filters), ...rest);
   }
 
-  #constraint(constraint: Constraint): QueryConstraint {
-    switch (constraint.type) {
+  #filter(
+    filter: Filter,
+  ): QueryFieldFilterConstraint | QueryCompositeFilterConstraint {
+    switch (filter.type) {
       case "where":
         return webWhere(
-          fieldRef(constraint.field),
-          constraint.op,
-          toNative(constraint.value, this.#native),
+          fieldRef(filter.field),
+          filter.op,
+          toNative(filter.value, this.#native),
         );
+      case "or":
+        return webOr(...filter.filters.map((f) => this.#filter(f)));
+      case "and":
+        return webAnd(...filter.filters.map((f) => this.#filter(f)));
+    }
+  }
+
+  #constraint(
+    constraint: Exclude<Constraint, { type: "filter" }>,
+  ): QueryNonFilterConstraint {
+    switch (constraint.type) {
       case "orderBy":
         return webOrderBy(fieldRef(constraint.field), constraint.direction);
       case "limit":

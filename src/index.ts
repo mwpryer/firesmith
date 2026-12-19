@@ -33,6 +33,7 @@ export type {
 export type {
   CursorValues,
   DocCursor,
+  FilterBuilder,
   NumericField,
   OrderedQuery,
   OrderField,
