@@ -24,7 +24,7 @@ export type {
 export { FiresmithError } from "@/core/errors";
 
 export type { Batch, Database, Transaction } from "@/core/database";
-export type { TransactionOptions, Unsubscribe } from "@/core/driver";
+export type { Filter, TransactionOptions, Unsubscribe } from "@/core/driver";
 export type {
   CollectionHandle,
   DocSnapshotObserver,

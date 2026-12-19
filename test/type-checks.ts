@@ -16,6 +16,7 @@ import type {
   CollectionDef,
   Doc,
   DocumentReference,
+  Filter,
   GeoPoint,
   MergeOptions,
   VectorValue,
@@ -375,6 +376,7 @@ function cursorTypes(): void {
 function compositeFilterTypes(): void {
   const u = db.collection(users);
   void u
+    .orderBy("age")
     .where(({ or, and, where }) =>
       or(
         and(where("age", ">", 20), where("name", "==", "B")),
@@ -384,7 +386,6 @@ function compositeFilterTypes(): void {
       ),
     )
     .where("age", "<", 50)
-    .orderBy("age")
     .startAfter(20);
   void u.where(({ or, where }) =>
     // @ts-expect-error liks is not a field
@@ -394,6 +395,11 @@ function compositeFilterTypes(): void {
     // @ts-expect-error age is a number
     or(where("age", ">=", "old"), where("name", "==", "A")),
   );
+  void u.where(({ or, where }) => {
+    const filters: Array<Filter> = [where("age", ">=", 18)];
+
+    return or(...filters);
+  });
 }
 
 // A union schema queries any member's field, typed by the members declaring it

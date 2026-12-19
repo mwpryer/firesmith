@@ -52,6 +52,7 @@ for (const kit of allKits) {
       it("nests and inside or beside a plain filter", async () => {
         const docs = await kit.db
           .collection(users)
+          .orderBy("age")
           .where(({ and, or, where }) =>
             or(
               and(where("age", ">", 20), where("name", "==", "B")),
@@ -59,7 +60,6 @@ for (const kit of allKits) {
             ),
           )
           .where("age", "<", 40)
-          .orderBy("age")
           .get();
         expect(docs.map((u) => u.name)).toEqual(["B"]);
       });
