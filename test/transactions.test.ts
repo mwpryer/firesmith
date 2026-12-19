@@ -19,21 +19,10 @@ for (const kit of allKits) {
 
         // All reads precede all writes
         const paths = await kit.db.runTransaction(async (tx) => {
-          const john = await tx.collection(users).get("john");
-          const post = await tx
-            .collection(users)
-            .doc("john")
-            .collection(posts)
-            .get("p1");
-          await tx
-            .collection(users)
-            .set("john", { ...john!, age: john!.age + 1 });
-          await tx
-            .collection(users)
-            .doc("john")
-            .collection(posts)
-            .doc("p1")
-            .update({ likes: post!.likes + 1 });
+          const john = await tx.get(col.doc("john"));
+          const post = await tx.get(johnPosts.doc("p1"));
+          tx.set(col.doc("john"), { ...john!, age: john!.age + 1 });
+          tx.update(johnPosts.doc("p1"), { likes: post!.likes + 1 });
 
           return [john!.meta.path, post!.meta.path];
         });
@@ -48,10 +37,8 @@ for (const kit of allKits) {
         await col.set("john", sampleUser({ age: 36 }));
         await kit.db.runTransaction(
           async (tx) => {
-            const john = await tx.collection(users).get("john");
-            await tx
-              .collection(users)
-              .set("john", { age: john!.age + 1 }, { merge: true });
+            const john = await tx.get(col.doc("john"));
+            tx.set(col.doc("john"), { age: john!.age + 1 }, { merge: true });
           },
           { maxAttempts: 1 },
         );
@@ -61,22 +48,22 @@ for (const kit of allKits) {
       });
 
       it("deletes a document and reads a missing one as null", async () => {
-        await kit.db.collection(users).set("john", sampleUser());
+        const john = kit.db.collection(users).doc("john");
+        await john.set(sampleUser());
         await kit.db.runTransaction(async (tx) => {
-          tx.collection(users).delete("john");
+          tx.delete(john);
         });
-        const john = await kit.db.runTransaction((tx) =>
-          tx.collection(users).get("john"),
-        );
-        expect(john).toBeNull();
+        const read = await kit.db.runTransaction((tx) => tx.get(john));
+        expect(read).toBeNull();
       });
 
       it("rejects a read issued after a write", async () => {
-        await kit.db.collection(users).set("john", sampleUser());
+        const john = kit.db.collection(users).doc("john");
+        await john.set(sampleUser());
         await expect(
           kit.db.runTransaction(async (tx) => {
-            tx.collection(users).set("john", sampleUser({ age: 99 }));
-            await tx.collection(users).get("john");
+            tx.set(john, sampleUser({ age: 99 }));
+            await tx.get(john);
           }),
         ).rejects.toThrow();
       });
