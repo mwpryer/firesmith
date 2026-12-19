@@ -126,6 +126,23 @@ function updateTypes(): void {
   void rooms.set("r1", { members: { alice: deleteField() } }, { merge: true });
   // @ts-expect-error a whole-map update replaces the record, it cannot nest a deletion
   void rooms.update("r1", { members: { alice: deleteField() } });
+  // Update keys are checked even when the data comes from a variable
+  const patch = { age: 37, nickname: "J" };
+  // @ts-expect-error nickname is not a schema field
+  void u.update("john", patch);
+  // @ts-expect-error nickname is not a schema field
+  void u.doc("john").update(patch);
+  const geo = { "address.geo": { lat: 1, lng: 2, alt: 3 } };
+  // @ts-expect-error alt is not a field of the map the path replaces
+  void p.update("p1", geo);
+  void db.runTransaction(async (tx) => {
+    // @ts-expect-error nickname is not a schema field
+    tx.update(u.doc("john"), patch);
+  });
+  // @ts-expect-error nickname is not a schema field
+  db.batch().update(u.doc("john"), patch);
+  const ageOnly = { age: 37 };
+  void u.update("john", ageOnly);
 }
 
 function writeTypes(): void {
@@ -309,6 +326,49 @@ function schemaTypes(): void {
   void defs;
 }
 
+// Writes are exact, a field the schema lacks fails even from a variable
+function exactWriteTypes(): void {
+  const u = db.collection(users);
+  const p = db.collection(places);
+  const form = { ...sampleUser(), password: "x" };
+  // @ts-expect-error password is not a schema field
+  void u.set("john", form);
+  // @ts-expect-error password is not a schema field
+  void u.add(form);
+  // @ts-expect-error password is not a schema field
+  void u.doc("john").set(form);
+  const patch = { age: 37, nickname: "J" };
+  // @ts-expect-error nickname is not a schema field
+  void u.set("john", patch, { merge: true });
+  void db.runTransaction(async (tx) => {
+    // @ts-expect-error password is not a schema field
+    tx.set(u.doc("john"), form);
+  });
+  // @ts-expect-error password is not a schema field
+  db.batch().set(u.doc("john"), form);
+  const moved = {
+    ...samplePlace(),
+    address: { ...samplePlace().address, country: "UK" },
+  };
+  // @ts-expect-error country is not a field of the nested map
+  void p.set("p1", moved);
+  const logs = db.collection(
+    collection(
+      "logs",
+      z.object({ entries: z.array(z.object({ at: z.date() })) }),
+    ),
+  );
+  const entries = { entries: [{ at: new Date(), by: "x" }] };
+  // @ts-expect-error by is not a field of the array element
+  void logs.set("l1", entries);
+  // Schema fields from a variable still compile
+  const data = sampleUser();
+  void u.set("john", data);
+  void u.add(data);
+  const ageOnly = { age: 37 };
+  void u.set("john", ageOnly, { merge: true });
+}
+
 // Writes and array-valued query operators take any readonly array, including what a read produced
 function readonlyArrayTypes(): void {
   const albums = collection(
@@ -476,6 +536,7 @@ void writeTypes;
 void schemaTypes;
 void readonlyArrayTypes;
 void cursorTypes;
+void exactWriteTypes;
 void compositeFilterTypes;
 void unionTypes;
 void refTypes;

@@ -6,6 +6,8 @@ import { Query } from "@/core/query";
 import type {
   CollectionDef,
   Doc,
+  Exact,
+  ExactPaths,
   InferOutput,
   MergeOptions,
   UpdateData,
@@ -43,10 +45,13 @@ export class CollectionHandle<S extends StandardSchemaV1> extends Query<S> {
     return args.length === 0 ? super.get() : this.doc(args[0]).get();
   }
 
-  set(id: string, data: WithFieldValue<InferOutput<S>>): Promise<void>;
-  set(
+  set<D extends WithFieldValue<InferOutput<S>>>(
     id: string,
-    data: UpdateData<InferOutput<S>>,
+    data: Exact<D, InferOutput<S>>,
+  ): Promise<void>;
+  set<D extends UpdateData<InferOutput<S>>>(
+    id: string,
+    data: Exact<D, InferOutput<S>>,
     options: MergeOptions<InferOutput<S>>,
   ): Promise<void>;
   set(id: string, data: unknown, options?: WriteOptions): Promise<void> {
@@ -58,11 +63,16 @@ export class CollectionHandle<S extends StandardSchemaV1> extends Query<S> {
     });
   }
 
-  update(id: string, data: UpdatePaths<InferOutput<S>>): Promise<void> {
+  update<D extends UpdatePaths<InferOutput<S>>>(
+    id: string,
+    data: ExactPaths<D, InferOutput<S>>,
+  ): Promise<void> {
     return this.doc(id).update(data);
   }
 
-  add(data: WithFieldValue<InferOutput<S>>): Promise<string> {
+  add<D extends WithFieldValue<InferOutput<S>>>(
+    data: Exact<D, InferOutput<S>>,
+  ): Promise<string> {
     return this.driver.add(this.#path, data);
   }
 
@@ -113,9 +123,11 @@ export class DocumentHandle<S extends StandardSchemaV1> {
     return snapshot && readSnapshot(this.def, snapshot);
   }
 
-  set(data: WithFieldValue<InferOutput<S>>): Promise<void>;
-  set(
-    data: UpdateData<InferOutput<S>>,
+  set<D extends WithFieldValue<InferOutput<S>>>(
+    data: Exact<D, InferOutput<S>>,
+  ): Promise<void>;
+  set<D extends UpdateData<InferOutput<S>>>(
+    data: Exact<D, InferOutput<S>>,
     options: MergeOptions<InferOutput<S>>,
   ): Promise<void>;
   set(data: unknown, options?: WriteOptions): Promise<void> {
@@ -127,7 +139,9 @@ export class DocumentHandle<S extends StandardSchemaV1> {
     });
   }
 
-  update(data: UpdatePaths<InferOutput<S>>): Promise<void> {
+  update<D extends UpdatePaths<InferOutput<S>>>(
+    data: ExactPaths<D, InferOutput<S>>,
+  ): Promise<void> {
     return write(this.#driver, {
       type: "update",
       path: this.path,

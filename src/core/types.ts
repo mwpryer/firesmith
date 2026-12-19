@@ -7,6 +7,7 @@ import type {
   DocumentReference,
   GeoPoint,
   IncrementSentinel,
+  Sentinel,
   ServerTimestampSentinel,
   Timestamp,
   VectorValue,
@@ -153,3 +154,52 @@ export type ValueAtPath<T, P extends string> = T extends unknown
       ? T[P]
       : never
   : never;
+
+// Never a real value, its message names the rule a call breaks
+export interface Invalid<Message extends string> {
+  readonly invalid: Message;
+}
+
+// Keys and values across every union member, a dotted key stays one name
+type KeysOf<T> = T extends unknown ? keyof T : never;
+type FieldAt<T, K> = T extends unknown
+  ? K extends keyof T
+    ? T[K]
+    : never
+  : never;
+
+// A document read writes back as is, its id and meta are never stored
+type DocKeys<D> = D extends { id: string; meta: DocMeta }
+  ? "id" | "meta"
+  : never;
+
+type Stray<D, T, Allowed = never> = {
+  [K in keyof D]: K extends Allowed
+    ? unknown
+    : K extends KeysOf<T>
+      ? StrayIn<D[K], NonNullable<FieldAt<T, K>>>
+      : Invalid<`${K & string} is not a schema field`>;
+};
+
+type StrayIn<V, T> = V extends Primitive | NeutralValue | Sentinel
+  ? unknown
+  : V extends ReadonlyArray<infer E>
+    ? T extends ReadonlyArray<infer F>
+      ? ReadonlyArray<StrayIn<E, NonNullable<F>>>
+      : unknown
+    : T extends FieldPathLeaf
+      ? unknown
+      : Stray<V, T>;
+
+// set() and add() data, excess property checks miss a variable and Firestore stores the stray field
+export type Exact<D, T> = D & NoInfer<Stray<D, T, DocKeys<D>>>;
+
+// update() data, excess property checks miss a variable and Firestore stores the stray field
+export type ExactPaths<D, T> = D &
+  NoInfer<{
+    [K in keyof D]: K extends DocKeys<D>
+      ? unknown
+      : K extends FieldPath<T>
+        ? StrayIn<D[K], NonNullable<ValueAtPath<T, K>>>
+        : Invalid<`${K & string} is not a schema field`>;
+  }>;

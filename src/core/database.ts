@@ -14,6 +14,8 @@ import { Query } from "@/core/query";
 import type {
   CollectionDef,
   Doc,
+  Exact,
+  ExactPaths,
   InferOutput,
   MergeOptions,
   UpdateData,
@@ -29,13 +31,13 @@ class BufferedWrites {
     this.#write = write;
   }
 
-  set<S extends StandardSchemaV1>(
+  set<S extends StandardSchemaV1, D extends WithFieldValue<InferOutput<S>>>(
     doc: DocumentHandle<S>,
-    data: WithFieldValue<InferOutput<S>>,
+    data: Exact<D, InferOutput<S>>,
   ): void;
-  set<S extends StandardSchemaV1>(
+  set<S extends StandardSchemaV1, D extends UpdateData<InferOutput<S>>>(
     doc: DocumentHandle<S>,
-    data: UpdateData<InferOutput<S>>,
+    data: Exact<D, InferOutput<S>>,
     options: MergeOptions<InferOutput<S>>,
   ): void;
   set(
@@ -51,9 +53,9 @@ class BufferedWrites {
     });
   }
 
-  update<S extends StandardSchemaV1>(
+  update<S extends StandardSchemaV1, D extends UpdatePaths<InferOutput<S>>>(
     doc: DocumentHandle<S>,
-    data: UpdatePaths<InferOutput<S>>,
+    data: ExactPaths<D, InferOutput<S>>,
   ): void {
     this.#write({
       type: "update",

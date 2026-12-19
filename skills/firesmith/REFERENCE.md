@@ -60,6 +60,8 @@ const id = await db
 await db.collection(posts).delete(id);
 ```
 
+Every write checks its keys against the schema, nested maps and array elements included, even when the data comes from a variable, so a stray field such as a spread form object fails to compile instead of being stored. A generic helper such as `save<T extends User>(data: T)` cannot pass `T` to a write, since `T` may carry extra keys.
+
 Every write also exists on a document handle: `db.collection(posts).doc("hello").set(...) / .update(...) / .delete()`.
 
 ## Sentinels
