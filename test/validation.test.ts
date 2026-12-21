@@ -34,7 +34,7 @@ for (const kit of allKits) {
     });
 
     describe("undefined values", () => {
-      it("rejects undefined in a set, an update, and a where value", async () => {
+      it("rejects undefined in a set, a merge set, an update, and a where value", async () => {
         const col = kit.db.collection(users);
         await expect(
           col.set("john", { ...sampleUser(), profile: undefined }),
@@ -42,7 +42,9 @@ for (const kit of allKits) {
 
         await col.set("john", sampleUser());
         await expect(
-          // @ts-expect-error a field is cleared with deleteField, not by writing undefined
+          col.set("john", { profile: undefined }, { merge: true }),
+        ).rejects.toThrow();
+        await expect(
           col.update("john", { profile: undefined }),
         ).rejects.toThrow();
 

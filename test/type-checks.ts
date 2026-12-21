@@ -184,8 +184,12 @@ function writeTypes(): void {
   void p.set("p1", { address: { city: 1 } }, { merge: true });
   // @ts-expect-error nested sentinels must match their field type
   void p.set("p1", { address: { city: increment(1) } }, { merge: true });
-  // @ts-expect-error optional nested fields exclude explicit undefined
-  void p.set("p1", { address: { note: undefined } }, { merge: true });
+  // Partial patch and read document are valid update and merge data
+  const partial: Partial<z.output<typeof users.schema>> = { age: 37 };
+  void u.set("john", partial, { merge: true });
+  void u.update("john", partial);
+  void u.set("john", user, { merge: true });
+  void u.update("john", user);
   // @ts-expect-error array elements remain complete in merge writes
   void db.collection(logs).set("l1", { entries: [{}] }, { merge: true });
   void db

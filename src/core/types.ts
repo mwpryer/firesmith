@@ -77,9 +77,9 @@ type RecordEntryDelete<P> = P extends `${string}.${infer Rest}`
     ? DeleteFieldSentinel
     : never;
 
-// Map values nest sentinels, clear a field with deleteField() not undefined
+// Map values nest sentinels
 export type UpdateValue<V> =
-  | Exclude<WithFieldValue<V>, undefined>
+  | WithFieldValue<V>
   | SentinelFor<NonNullable<V>>
   | (undefined extends V ? DeleteFieldSentinel : never);
 
@@ -88,7 +88,7 @@ export type UpdateData<T> = T extends FieldPathLeaf
   ? WithFieldValue<T>
   : {
       [K in keyof T]?:
-        | Exclude<UpdateData<T[K]>, undefined>
+        | UpdateData<T[K]>
         | SentinelFor<NonNullable<T[K]>>
         | (undefined extends T[K] ? DeleteFieldSentinel : never)
         | RecordEntryDelete<K>;
